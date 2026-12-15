@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SBK Traffic Analytics · Gate Intensity Dashboard v52
+<!-- SBK Traffic Analytics · Gate Intensity Dashboard v55
      v44: Responsive เต็มรูปแบบ + แก้ความแม่นยำ parser/วันที่/การเทียบ %
      v45: ซิงก์ไฟล์ Excel อัตโนมัติจากโฟลเดอร์ Google Drive (ผ่าน Apps Script Bridge)
      v46: ฝังที่อยู่ Web App + รหัสลับมากับโปรแกรม → เปิดแล้วซิงก์เองทันที ไม่ต้องตั้งค่า
@@ -9,6 +9,19 @@
      v50: จัดแถบหัวแดชบอร์ดใหม่ — เอาโลโก้ที่เบียดหัวเรื่องออก ย่อความสูง ไม่ให้ข้อความล้นกรอบ
      v51: ย่อแผงควบคุมหน้ารายประตูให้กระชับ (217 → ~150px) ไม่ให้เด่นกว่าการ์ดสรุปยอด 
      v52: หน้าโลโก้เข้าแดชบอร์ดอัตโนมัติ (ค่าเริ่มต้น 3 วินาที) แทนการกดปุ่ม · ปรับสี/อนิเมชันหน้าโลโก้ใหม่ทั้งหมด
+     v53 (ธ.ค. 2569): ตรวจทาน Edge Case ทั้งระบบ — % เทียบเมื่อฐานติดลบ (ความหนาแน่นรถช่วงค่ำ) แสดงทิศผิด → แก้
+          · "-0" · สัปดาห์ ISO ข้ามปี · รายวันเทียบเดือนจับคู่ตามวันที่ · ซิงก์ Drive: TOKEN ไม่ตรง Code.gs,
+          ล้างข้อมูลแล้วซิงก์ไม่กลับ, JSONP ตอบช้าเกินเวลาแล้วขึ้น error, ลองใหม่อัตโนมัติ, ไฟล์ซ้ำวันใช้ไฟล์ใหม่สุด
+          · Chart.js ไม่โหลด (ออฟไลน์) ตาราง IO ไม่แสดง/วนรอไม่สิ้นสุด → แก้ · รายงาน: หมายเหตุขอบเขตข้อมูล,
+          สถิติความหนาแน่นไม่บวกข้ามชั่วโมง, ปิดด้วย Esc · แถบ error ปิดได้ · วันหยุดนอกปี 2568–2569 แจ้งเตือน
+          · รายงานพิมพ์ได้ 3 หน้า A4 พอดีทุกแบบ (เดิม 4–5 แผ่น) — ตารางยาวแบ่ง 2 คอลัมน์
+          · เปรียบเทียบแยกหมวด: เปิดที่ "ล่าสุด" เทียบ "ช่วงเดียวกันปีก่อน" อัตโนมัติ · รายการเรียงล่าสุดก่อน + จัดกลุ่ม
+            · ปุ่ม ‹ › เลื่อนช่วง · ปุ่มลัด (ล่าสุด / ปีก่อน / ช่วงก่อนหน้า / ชุดลัดกำหนดช่วงเอง) · ออกแบบแผงเลือกใหม่
+     v54 (ธ.ค. 2569): ตัดส่วน "การรับรองรายงาน" (ช่องลงนาม) ออกจากรายงานทั้งหมด
+          · หน้ารายประตู: แผงเลือกช่วงแบบใหม่เหมือนหน้าเปรียบเทียบแยกหมวด — เปิดที่ล่าสุด เทียบปีก่อนอัตโนมัติ,
+            ★ ล่าสุดขึ้นก่อน + จัดกลุ่ม, ปุ่ม ‹ ›, ปุ่มลัด, ป้ายจำนวนวัน · ช่องเวลาไม่ตัดคำ "น." · ปุ่มชนิดกราฟโทนทอง
+     v55 (ธ.ค. 2569): แผงควบคุมหน้ารายประตูแบบกระชับ 2 แถว (~370px → ~130px) เห็นการ์ดสรุป/กราฟในจอแรกมากขึ้น
+          · ปุ่มลัดที่ตรงกับช่วงเทียบปัจจุบันไฮไลต์ · แจ้งเมื่อจำนวนวันสองช่วงไม่เท่ากัน (เทียบด้วยค่าเฉลี่ยต่อวัน)
      ★ จุดตั้งค่าที่แก้บ่อย (ค้นคำในไฟล์นี้)
        DEFAULT_URL   = ที่อยู่ Web App ของ Apps Script
        DEFAULT_TOKEN = รหัสลับ ต้องตรงกับค่า TOKEN ใน Code.gs
@@ -97,12 +110,19 @@
   .sbk-ic .t{ font-size:.74rem; font-weight:800; color:#6b7280; text-transform:uppercase; letter-spacing:.03em; }
   .sbk-ic .b{ font-size:.92rem; margin-top:3px; color:#1f2433; line-height:1.45; }
   .sbk-tablewrap{ overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .sbk-split{ display:grid; grid-template-columns:1fr 1fr; gap:14px; align-items:start; }
+  @media(max-width:720px){ .sbk-split{ grid-template-columns:1fr; } }
   .sbk-table{ width:100%; border-collapse:collapse; font-size:.86rem; font-variant-numeric:tabular-nums; }
   .sbk-table th,.sbk-table td{ padding:.55rem .7rem; text-align:right; border-bottom:1px solid #eef0f4; }
   .sbk-table th:first-child,.sbk-table td:first-child{ text-align:left; }
   .sbk-table thead th{ background:#f5f6f9; color:#4b5563; font-weight:800; font-size:.76rem; }
   .sbk-table tfoot td{ font-weight:800; background:#f9fafb; border-top:2px solid #e5e7eb; }
   .sbk-foot{ padding:18px 34px; background:#fafbfc; color:#6b7280; font-size:.76rem; line-height:1.6; border-top:1px solid #eef0f4; }
+  /* v53: หมายเหตุและขอบเขตข้อมูล (มาตรฐานรายงานทางการ: ระบุที่มา/จำนวนวัน/ข้อจำกัด) */
+  .sbk-notes{ margin-top:8px; padding-top:7px; border-top:1px dashed #e5e7eb; color:#4b5563; }
+  .sbk-notes b{ color:#374151; font-weight:700; }
+  .sbk-notes ol{ margin:3px 0 0 18px; padding:0; list-style:decimal; }
+  .sbk-notes li{ margin:1px 0; }
   .sbk-chartbox{ height:330px; }
   /* แถบสถิติสำคัญใต้กราฟ (หน้า 2 ของรายงาน) */
   .sbk-statgrid{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:16px; }
@@ -165,12 +185,15 @@
     avg:['#6d28d9','#9d6bf5'], up:['#047857','#10c98a'], down:['#be123c','#fb4d6b'], peak:['#0e7490','#06b6d4']
   };
   const rgba=(hex,a)=>{const n=parseInt(hex.slice(1),16);return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;};
-  const esc=(s)=>String(s);
+  // v53: หนีอักขระ HTML จริง (เดิมคืนสตริงตรง ๆ) — ป้ายช่วง/ชื่อที่มาจากไฟล์ผู้ใช้จะไม่ถูกตีความเป็นโค้ด
+  const esc=(s)=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   function kpiHTML(k){
     const t=TONE[k.tone]||TONE.primary;
-    const pill = (k.delta===undefined||k.delta===null) ? '' :
-      `<span class="sbk-pill">${k.delta>0?'▲ +':(k.delta<0?'▼ ':'')}${Math.abs(k.delta).toLocaleString('th-TH',{maximumFractionDigits:1})}%</span>`;
+    // v53: ปัดก่อนเลือกลูกศร — ค่า 0.04% เดิมแสดง "▲ +0%" · ค่าไม่ใช่ตัวเลข (NaN/Infinity) ไม่แสดงป้าย
+    const dr = Number.isFinite(k.delta) ? Math.round(k.delta*10)/10 : null;
+    const pill = (dr===null) ? '' :
+      `<span class="sbk-pill">${dr>0?'▲ +':(dr<0?'▼ ':'')}${Math.abs(dr).toLocaleString('th-TH',{maximumFractionDigits:1})}%</span>`;
     return `<div class="sbk-k" style="background:linear-gradient(150deg,${t[0]},${t[1]})">
       <div class="l">${esc(k.label)}</div>
       <div class="v">${esc(k.value)}</div>
@@ -185,12 +208,15 @@
       if(!v.length) return '';
       const mx=Math.max(...v), mn=Math.min(...v);
       const sum=v.reduce((x,y)=>x+y,0), avg=sum/v.length;
-      const f=n=>Math.round(n).toLocaleString('th-TH');
+      const f=n=>(Math.round(n)||0).toLocaleString('th-TH');
+      const level = model.statMode==='level';   // v53: ค่าระดับ (ความหนาแน่น) → ไม่แสดงยอดรวม แสดงช่วงแกว่งแทน
       const lb=val=>{ const i=(data||[]).indexOf(val); return (i>=0&&L[i]!==undefined)?L[i]:'—'; };
       return `<div class="sbk-st" style="--stc:${color}"><div class="n">สูงสุด · ${esc(name)}</div><div class="v">${f(mx)}</div><div class="s">ที่ ${esc(lb(mx))}</div></div>
         <div class="sbk-st" style="--stc:${color}"><div class="n">ต่ำสุด · ${esc(name)}</div><div class="v">${f(mn)}</div><div class="s">ที่ ${esc(lb(mn))}</div></div>
         <div class="sbk-st" style="--stc:${color}"><div class="n">เฉลี่ย · ${esc(name)}</div><div class="v">${f(avg)}</div><div class="s">ต่อช่วงเวลา</div></div>
-        <div class="sbk-st" style="--stc:${color}"><div class="n">ยอดรวม · ${esc(name)}</div><div class="v">${f(sum)}</div><div class="s">${L.length} ช่วงเวลา</div></div>`;
+        ${level
+          ? `<div class="sbk-st" style="--stc:${color}"><div class="n">ช่วงแกว่ง · ${esc(name)}</div><div class="v">${f(mx-mn)}</div><div class="s">สูงสุด − ต่ำสุด</div></div>`
+          : `<div class="sbk-st" style="--stc:${color}"><div class="n">ยอดรวม · ${esc(name)}</div><div class="v">${f(sum)}</div><div class="s">${v.length} ช่วงเวลา</div></div>`}`;
     };
     const b=model.chart.b ? one(model.chart.b.name,model.chart.b.data,model.accent2) : '';
     return `<div class="sbk-statgrid">${one(model.chart.a.name,model.chart.a.data,model.accent)}${b}</div>`;
@@ -205,7 +231,14 @@
 
   function drawChart(model){
     const c=document.getElementById('sbkChart');
-    if(!c || !window.Chart){ if(window.Chart===undefined) setTimeout(()=>drawChart(model),200); return; }
+    /* v53: รอ Chart.js ไม่เกิน ~10 วินาที แล้วแสดงข้อความแทนกราฟ (เดิมวนรอไม่สิ้นสุดเมื่อออฟไลน์)
+       และหยุดรอทันทีเมื่อรายงานถูกปิด */
+    if(!c) return;
+    if(!window.Chart){ model._tries=(model._tries||0)+1;
+      if(model._tries<=50) setTimeout(()=>drawChart(model),200);
+      else { const bx=c.parentNode; if(bx) bx.innerHTML='<div style="display:flex;height:100%;align-items:center;justify-content:center;color:#6b7280;font-size:.9rem;text-align:center">ไม่สามารถโหลดไลบรารีกราฟได้ (ต้องต่ออินเทอร์เน็ต)<br>ตัวเลขในหน้า 1 และตารางหน้า 3 ยังถูกต้องครบถ้วน</div>'; }
+      return; }
+    if(!model.chart || !model.chart.a || !model.chart.b) return;
     if(_chart){ _chart.destroy(); _chart=null; }
     _chart=new Chart(c,{ type:model.chart.type||'line',
       data:{ labels:model.chart.labels, datasets:[
@@ -255,33 +288,23 @@
     </div>`;
   }
 
-  /* ช่องลงนาม — เอกสารที่ต้องเสนอผู้บริหารต้องมีสายการอนุมัติชัดเจน */
-  function signBlock(){
-    const cols = [
-      ['ผู้จัดทำรายงาน', 'เจ้าหน้าที่วิเคราะห์ข้อมูล'],
-      ['ผู้ตรวจสอบ',      'หัวหน้าแผนก'],
-      ['ผู้อนุมัติ',       'ผู้จัดการฝ่ายปฏิบัติการ']
-    ];
-    return `<div class="sbk-sign">
-      ${cols.map(([role, pos]) => `
-        <div class="sbk-sg">
-          <div class="sbk-sg-line"></div>
-          <div class="sbk-sg-role">( &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; )</div>
-          <div class="sbk-sg-name">${role}</div>
-          <div class="sbk-sg-pos">${pos}</div>
-          <div class="sbk-sg-date">วันที่ ......... / ......... / .........</div>
-        </div>`).join('')}
-    </div>`;
-  }
-
   function open(model){
     close();
     model.kpis = model.kpis || []; model.analysis = model.analysis || [];
     model.table = model.table || {head:[],rows:[]}; model.table.rows = model.table.rows || []; model.table.head = model.table.head || [];
     const wrap=document.createElement('div'); wrap.id='sbkReport';
     const head=model.table.head.map(h=>`<th>${esc(h)}</th>`).join('');
-    const rows=model.table.rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+    const rowHTML=(list)=>list.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+    const rows=rowHTML(model.table.rows);
+    /* v53: ตารางยาว (> 16 แถว เช่น รายวัน 31 วัน) แบ่งเป็น 2 คอลัมน์ซ้าย–ขวา หัวตารางซ้ำทั้งสองฝั่ง
+       ทำไม: เดิมตาราง 31 แถวยาวจนช่องลงนาม/หมายเหตุล้นไปหน้า 4 — แบบสองคอลัมน์ทำให้ครบ 3 หน้า A4 พอดี
+       และอ่านง่ายกว่าตัวอักษรจิ๋ว (แถวรวมอยู่ท้ายคอลัมน์ขวา) */
+    const nR=model.table.rows.length, half=Math.ceil(nR/2);
     const foot=model.table.foot ? `<tfoot><tr>${model.table.foot.map(c=>`<td>${c}</td>`).join('')}</tr></tfoot>` : '';
+    const tbl=(body,ft,cls)=>`<table class="sbk-table${cls||''}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>${ft}</table>`;
+    const tableHTML = nR>16
+      ? `<div class="sbk-tablewrap sbk-split">${tbl(rowHTML(model.table.rows.slice(0,half)),'',' sbk-dense')}${tbl(rowHTML(model.table.rows.slice(half)),foot,' sbk-dense')}</div>`
+      : `<div class="sbk-tablewrap">${tbl(rows,foot,'')}</div>`;
     // สร้างครั้งเดียวเพื่อให้เลขที่เอกสารและเวลาบนทุกหน้าตรงกันเป๊ะ
     const _now=new Date(), _doc=docNo(_now), _stamp=thaiStamp(_now);
     wrap.innerHTML=`
@@ -346,15 +369,12 @@
         <div class="sbk-pg sbk-pg3">
         <div class="sbk-sec sbk-tablesec">
           <div class="sbk-h">ตารางข้อมูลประกอบรายงาน</div>
-          <div class="sbk-tablewrap"><table class="sbk-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody>${foot}</table></div>
+          ${tableHTML}
         </div>
 
-        <div class="sbk-sec sbk-signsec">
-          <div class="sbk-h">การรับรองรายงาน</div>
-          ${signBlock()}
-        </div>
+        <!-- v54: ตัดส่วน "การรับรองรายงาน" (ช่องลงนาม) ออกตามที่ผู้ใช้ขอ -->
 
-        <div class="sbk-foot">${model.formula||''}<br>${model.source||''}</div>
+        <div class="sbk-foot">${model.formula||''}<br>${model.source||''}${(model.notes&&model.notes.length)?'<div class="sbk-notes"><b>หมายเหตุและขอบเขตข้อมูล</b><ol>'+model.notes.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ol></div>':''}</div>
         ${pgFoot(3,3,_doc)}
         </div>
       </div>`;
@@ -362,10 +382,12 @@
     document.getElementById('sbkPrint').addEventListener('click',()=>window.print());
     document.getElementById('sbkCloseBtn').addEventListener('click',close);
     wrap.addEventListener('click',(e)=>{ if(e.target===wrap) close(); });
-    drawChart(model);
+    try{ drawChart(model); }catch(err){ console.error('report chart:',err); }
     wrap.scrollTop=0;
   }
-  function close(){ const e=document.getElementById('sbkReport'); if(_chart){_chart.destroy();_chart=null;} if(e) e.remove(); }
+  function close(){ const e=document.getElementById('sbkReport'); if(_chart){ try{_chart.destroy();}catch(_){} _chart=null; } if(e) e.remove(); }
+  // v53: ปิดรายงานด้วยปุ่ม Esc (มาตรฐานหน้าต่างซ้อน)
+  document.addEventListener('keydown',(e)=>{ if(e.key==='Escape' && document.getElementById('sbkReport') && !(document.getElementById('sbkConfirm')&&!document.getElementById('sbkConfirm').classList.contains('hidden'))) close(); });
 
   window.SBKReport={ open, close };
 })();
@@ -731,64 +753,40 @@
     }
 </style>
 
-<main id="panel-gate" class="max-w-7xl mx-auto px-5 sm:px-8 relative z-10 pb-16 space-y-6 pt-5">
+<main id="panel-gate" class="max-w-7xl mx-auto px-5 sm:px-8 relative z-10 pb-16 space-y-4 pt-5">
 
   <!-- ===================== CONTROL PANEL ===================== -->
-  <section class="card ctl-panel rise" style="animation-delay:.05s;position:relative;z-index:30">
-    <!-- แถวคอนโทรลหลัก
-         v51: ตัดบล็อก "🚪 กำลังดู / แยกยอดลูกค้ารายประตู" ออก
-         เหตุผล: ข้อมูลซ้ำ 2 ที่อยู่แล้ว (เมนูซ้ายไฮไลต์หน้าที่เปิดอยู่ + หัวการ์ดรายงานด้านล่าง)
-         และกินความกว้างราว 260px ทำให้ตัวเลือกช่วงเวลาถูกบีบจนต้องขึ้นบรรทัดใหม่ -->
-    <div class="ctl-row">
-      <div class="ctl-seg">
-        <label class="ctl-lb">รูปแบบการเปรียบเทียบ</label>
-        <div class="seg" id="granSeg" style="flex-wrap:wrap">
-          <button data-v="day">รายวัน</button>
-          <button data-v="week">รายสัปดาห์</button>
-          <button data-v="month" class="on">รายเดือน</button>
-          <button data-v="year">รายปี</button>
-          <button data-v="custom">กำหนดช่วงเอง</button>
-        </div>
+  <!-- v55: แผงควบคุมแบบกระชับ 2 แถว (เดิม ~370px → ~130px บนจอคอม) ให้เห็นการ์ดสรุปยอด/กราฟได้มากขึ้นตั้งแต่หน้าแรก
+       แถว 1: รูปแบบการเปรียบเทียบ + ตัวกรอง (ชั่วโมง · ประตู · ประเภทลูกค้า · ชนิดกราฟ) — ไม่มีป้ายหัวช่อง ใช้ไอคอน + tooltip แทน
+       แถว 2: แถบช่วงหลัก | แถบช่วงเทียบ (ปุ่ม ‹ › · ป้ายจำนวนวัน · ปุ่มลัดย่อ) -->
+  <section class="card ctl-panel gtc rise" style="animation-delay:.05s;position:relative;z-index:30">
+    <div class="gtc-r1">
+      <div class="seg dn-seg gtc-seg" id="granSeg" role="tablist" aria-label="รูปแบบการเปรียบเทียบ">
+        <button data-v="day">📅 วัน</button>
+        <button data-v="week">🗓️ สัปดาห์</button>
+        <button data-v="month" class="on">🗂️ เดือน</button>
+        <button data-v="year">📆 ปี</button>
+        <button data-v="custom">✏️ กำหนดเอง</button>
       </div>
-      <div class="ctl-pick">
-        <label class="ctl-lb ctl-lb-dot" style="color:#6366f1">
-          <span style="background:#6366f1"></span>ช่วงหลัก (Primary)
-        </label>
-        <div id="pickP" class="space-y-1.5"></div>
-      </div>
-      <div class="ctl-pick">
-        <label class="ctl-lb ctl-lb-dot" style="color:#d97706">
-          <span style="background:#f59e0b"></span>ช่วงเปรียบเทียบ (Compare)
-        </label>
-        <div id="pickC" class="space-y-1.5"></div>
-      </div>
-    </div>
 
-    <!-- ปุ่มพับตัวกรองรอง — แสดงเฉพาะจอเล็ก
-         เหตุผล: บนมือถือแผงตัวกรองสูงถึง 587px ผู้ใช้ต้องเลื่อนผ่านทั้งหมดกว่าจะเห็นตัวเลข
-         ตัวกรองกลุ่มนี้ (ชั่วโมง/ประตู/ประเภท/ชนิดกราฟ) ตั้งครั้งเดียวแล้วแทบไม่เปลี่ยน
-         จึงพับเก็บไว้เป็นค่าเริ่มต้น พร้อมสรุปค่าที่ตั้งไว้ให้เห็นบนปุ่ม -->
-    <button type="button" id="ctlMore" class="ctl-more" aria-expanded="false" aria-controls="ctlRow2">
-      <span class="ctl-more-l">⚙ ตัวกรอง</span>
-      <span class="ctl-more-v" id="ctlMoreSum">—</span>
-      <span class="ctl-more-c" aria-hidden="true">▾</span>
-    </button>
+      <!-- ปุ่มพับตัวกรอง — แสดงเฉพาะจอเล็ก -->
+      <button type="button" id="ctlMore" class="ctl-more" aria-expanded="false" aria-controls="ctlRow2">
+        <span class="ctl-more-l">⚙ ตัวกรอง</span>
+        <span class="ctl-more-v" id="ctlMoreSum">—</span>
+        <span class="ctl-more-c" aria-hidden="true">▾</span>
+      </button>
 
-    <!-- แถวตัวกรอง: ช่วงชั่วโมง + เลือกประตู + ประเภทลูกค้า + ชนิดกราฟ -->
-    <div class="ctl-row ctl-row2" id="ctlRow2">
-      <div class="ctl-hr">
-        <label class="ctl-lb">ช่วงเวลา</label>
-        <div class="ctl-hrpair">
-          <select id="selFrom" class="field ctl-fd" aria-label="ตั้งแต่ชั่วโมง"></select>
-          <span class="ctl-dash" aria-hidden="true">–</span>
-          <select id="selTo" class="field ctl-fd" aria-label="ถึงชั่วโมง"></select>
+      <div class="gtc-filters ctl-row2" id="ctlRow2">
+        <div class="gtc-f gtc-hr" title="ช่วงเวลา (ตั้งแต่ – ถึง)">
+          <span class="gtc-i" aria-hidden="true">🕐</span>
+          <select id="selFrom" class="gtc-in" aria-label="ตั้งแต่ชั่วโมง"></select>
+          <span class="gtc-dash" aria-hidden="true">–</span>
+          <select id="selTo" class="gtc-in" aria-label="ถึงชั่วโมง"></select>
         </div>
-      </div>
-      <div class="ctl-gate">
-        <label class="ctl-lb">เลือกประตู (เลือกได้หลายประตู)</label>
-        <div id="gateWrap" class="relative">
-          <button id="gateBtn" type="button" class="field ctl-fd w-full flex items-center justify-between gap-2">
-            <span id="gateBtnLabel">เลือกประตู</span>
+        <div id="gateWrap" class="relative gtc-gate">
+          <button id="gateBtn" type="button" class="gtc-f gtc-btn" title="เลือกประตู (เลือกได้หลายประตู)" aria-label="เลือกประตู">
+            <span class="gtc-i" aria-hidden="true">🚪</span>
+            <span id="gateBtnLabel" class="gtc-tx">เลือกประตู</span>
             <span id="gateChevron" style="transition:transform .2s;color:var(--text-faint)">▾</span>
           </button>
           <div id="gatePanel" class="hidden" style="position:absolute;z-index:50;left:0;min-width:min(460px,90vw);right:0;top:calc(100% + 6px);padding:14px;max-height:400px;overflow-y:auto;overflow-x:hidden;background:var(--surface);border:1.5px solid var(--border-2);border-radius:1.25rem;box-shadow:0 24px 56px -12px rgba(0,0,0,.5),0 0 0 1px rgba(200,155,46,.1)">
@@ -803,32 +801,61 @@
             <div id="gateGrid" class="scroll-soft grid grid-cols-2 gap-1"></div>
           </div>
         </div>
-      </div>
-      <div class="ctl-cust">
-        <label class="ctl-lb">ประเภทลูกค้า</label>
-        <select id="selCustType" class="field ctl-fd w-full">
-          <option value="all">— ไม่ระบุ (ยอดรวมทั้งหมด) —</option>
-          <option value="public">ลูกค้ามาโดยรถยนต์สาธารณะ</option>
-          <option value="private">ลูกค้ามาโดยรถยนต์ส่วนตัว</option>
-        </select>
-      </div>
-      <div class="ctl-chart">
-        <label class="ctl-lb">ชนิดกราฟ</label>
-        <div class="ctl-toggle">
-          <button data-type="line" class="chartType" title="กราฟเส้น">เส้น</button>
-          <button data-type="bar"  class="chartType" title="กราฟแท่ง">แท่ง</button>
+        <div class="gtc-f gtc-cust" title="ประเภทลูกค้า">
+          <span class="gtc-i" aria-hidden="true">🚘</span>
+          <select id="selCustType" class="gtc-in" aria-label="ประเภทลูกค้า">
+            <option value="all">ลูกค้าทั้งหมด</option>
+            <option value="public">มาโดยรถสาธารณะ</option>
+            <option value="private">มาโดยรถส่วนตัว</option>
+          </select>
+        </div>
+        <div class="ctl-toggle gtc-tg" role="group" aria-label="ชนิดกราฟ">
+          <button data-type="line" class="chartType" title="กราฟเส้น">📈 เส้น</button>
+          <button data-type="bar"  class="chartType" title="กราฟแท่ง">📊 แท่ง</button>
         </div>
       </div>
     </div>
+
+    <div class="gtc-r2">
+      <div class="gtc-strip dn-side dn-p" id="gtStripP">
+        <span class="gtc-tag"><span class="dn-dot"></span>ช่วงหลัก</span>
+        <div class="gtc-pickrow">
+          <button type="button" class="dn-step gt-step" id="gtPrevP" data-side="P" data-dir="-1" aria-label="ช่วงหลัก: ก่อนหน้า" title="ช่วงก่อนหน้า (เก่ากว่า)">‹</button>
+          <div id="pickP" class="gt-pick"></div>
+          <button type="button" class="dn-step gt-step" id="gtNextP" data-side="P" data-dir="1" aria-label="ช่วงหลัก: ถัดไป" title="ช่วงถัดไป (ใหม่กว่า)">›</button>
+        </div>
+        <span class="dn-days" id="gtDaysP"></span>
+        <button type="button" class="dn-chip gtc-chip gt-nocu" data-gq="latest" title="กลับไปช่วงล่าสุด" aria-label="กลับไปช่วงล่าสุด">⟲<span class="gtc-ct"> ล่าสุด</span></button>
+        <span class="gtc-cu gt-cu">
+          <button type="button" class="dn-chip gtc-chip" data-gcu="m"  title="เดือนล่าสุด เทียบ เดือนเดียวกันปีก่อน">เดือนล่าสุด</button>
+          <button type="button" class="dn-chip gtc-chip" data-gcu="d7" title="7 วันล่าสุด เทียบ 7 วันก่อนหน้า">7 วัน</button>
+          <button type="button" class="dn-chip gtc-chip" data-gcu="y"  title="ปีล่าสุด เทียบ ปีก่อน">ปีล่าสุด</button>
+        </span>
+      </div>
+      <div class="gtc-strip dn-side dn-c" id="gtStripC">
+        <span class="gtc-tag"><span class="dn-dot"></span>เทียบกับ</span>
+        <div class="gtc-pickrow">
+          <button type="button" class="dn-step gt-step" id="gtPrevC" data-side="C" data-dir="-1" aria-label="ช่วงเทียบ: ก่อนหน้า" title="ช่วงก่อนหน้า (เก่ากว่า)">‹</button>
+          <div id="pickC" class="gt-pick"></div>
+          <button type="button" class="dn-step gt-step" id="gtNextC" data-side="C" data-dir="1" aria-label="ช่วงเทียบ: ถัดไป" title="ช่วงถัดไป (ใหม่กว่า)">›</button>
+        </div>
+        <span class="dn-days" id="gtDaysC"></span>
+        <button type="button" class="dn-chip gtc-chip gt-nocu" data-gq="yoy" title="เทียบกับช่วงเดียวกันของปีก่อน" aria-label="เทียบกับช่วงเดียวกันของปีก่อน">↺<span class="gtc-ct"> ปีก่อน</span></button>
+        <button type="button" class="dn-chip gtc-chip gt-nocu" data-gq="prev" title="เทียบกับช่วงก่อนหน้าติดกัน" aria-label="เทียบกับช่วงก่อนหน้าติดกัน">←<span class="gtc-ct"> ก่อนหน้า</span></button>
+        <span class="gtc-sr" id="gtRel" aria-live="polite"></span>
+      </div>
+    </div>
+    <div class="gtc-note" id="gtNote" hidden></div>
   </section>
 
   <!-- ===================== REPORT AREA (หัวรายงาน + KPI + กราฟ + insights + ตาราง) ===================== -->
-  <section id="reportArea" class="space-y-4 sm:space-y-6">
+  <section id="reportArea" class="space-y-4">
 
     <!-- หัวรายงานอินโฟกราฟิก: ชื่อ + ช่วงเวลา + วันที่สร้าง -->
-    <div class="card rise p-5 sm:p-6 flex flex-wrap items-center justify-between gap-3" style="animation-delay:.06s">
-      <div>
-        <div class="font-display text-xl font-bold">รายงานความหนาแน่นรายชั่วโมงของประตู</div>
+    <!-- v55: ย่อหัวรายงานเป็นแถบบาง (เดิมสูง ~100px) ให้การ์ดสรุปยอดขึ้นมาใกล้ด้านบน -->
+    <div class="card rise gt-rhead flex flex-wrap items-center justify-between gap-3" style="animation-delay:.06s">
+      <div class="min-w-0">
+        <div class="font-display font-bold gt-rhead-t">รายงานความหนาแน่นรายชั่วโมงของประตู</div>
         <div id="reportMeta" class="text-sm mt-0.5" style="color:var(--text-soft)"></div>
       </div>
       <button id="btnGateReport" type="button" class="text-xs font-semibold px-4 py-2 rounded-full transition" style="background:linear-gradient(135deg,#f6d27a,#cf9f2b);color:#33260a;box-shadow:0 2px 8px rgba(207,159,43,.35);cursor:pointer">📊 Infographic Report</button>
@@ -972,8 +999,9 @@ function paintCard(el,p){
    ส่วนที่ 3: UTILITIES
 ================================================================ */
 const $ = (id)=>document.getElementById(id);
-const fmt  = (n)=>Number.isFinite(n)?Math.round(n).toLocaleString('th-TH'):'0';
-const fmt1 = (n)=>Number.isFinite(n)?n.toLocaleString('th-TH',{maximumFractionDigits:1}):'0';
+// v53: "+0" แทน "-0" — Intl แสดง Math.round(-0.3) เป็น "-0" ทำให้ผลต่างดูเหมือนติดลบทั้งที่เป็นศูนย์
+const fmt  = (n)=>Number.isFinite(n)?(Math.round(n)||0).toLocaleString('th-TH'):'0';
+const fmt1 = (n)=>Number.isFinite(n)?((Math.round(n*10)/10)||0).toLocaleString('th-TH',{maximumFractionDigits:1}):'0';
 const cssVar = (name)=>getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 function shortName(full){ return String(full).replace(/^ประตู\s*/,'').replace(/\s*ชั้น.*/,'').trim() || full; }
@@ -1080,9 +1108,12 @@ function init(){
   if(saved){
     if(Array.isArray(saved.gates)){ const valid=saved.gates.filter(g=>DATA.gateMeta[g]); if(valid.length) state.selectedGates=new Set(valid); }
     if(['day','week','month','year','custom'].includes(saved.gran)) state.gran=saved.gran;
-    if(saved.pick && saved.pick.P && saved.pick.C) state.pick=saved.pick;
-    if(Number.isInteger(saved.hourFrom)) state.hourFrom=saved.hourFrom;
-    if(Number.isInteger(saved.hourTo) && saved.hourTo>=state.hourFrom) state.hourTo=saved.hourTo;
+    /* v54: ไม่คืนค่าช่วงที่เคยเลือก — เปิดโปรแกรมแล้วต้องเห็น "ข้อมูลล่าสุด" ก่อนเสมอ (คืนค่าเฉพาะประตู/ชั่วโมง/มุมมอง/ชนิดกราฟ) */
+    // v53: ตรวจช่วง 0..14 ด้วย — ค่าเก่าที่เสีย (เช่น จากเวอร์ชันที่มีชั่วโมงมากกว่า) จะทำให้กราฟ/ตารางว่าง
+    const HMAX=DATA.hours.length-1, okH=v=>Number.isInteger(v)&&v>=0&&v<=HMAX;
+    if(okH(saved.hourFrom)) state.hourFrom=saved.hourFrom;
+    if(okH(saved.hourTo) && saved.hourTo>=state.hourFrom) state.hourTo=saved.hourTo;
+    if(state.hourTo<state.hourFrom) state.hourTo=state.hourFrom;
     if(saved.chartType==='line'||saved.chartType==='bar') state.chartType=saved.chartType;
     $('selFrom').value=state.hourFrom; $('selTo').value=state.hourTo;
   }
@@ -1103,16 +1134,51 @@ function activeGateIds(){
   for(const d of allDates()){ const day=GDAILY[d]; for(const gid in day){ if(day[gid].some(v=>v>0)) s.add(gid); } }
   return [...s];
 }
-/* ตั้งค่าช่วงเริ่มต้น: เดือนล่าสุด เทียบเดือนก่อนหน้า (และเติมค่าทุก granularity ให้พร้อม) */
+/* ===== v54: ลำดับช่วงของแต่ละมุมมอง (เรียงเก่า→ใหม่) + ช่วงเทียบอัตโนมัติ =====
+   ช่วงเทียบอัตโนมัติ: ① ช่วงเดียวกันของปีก่อน (วันที่/สัปดาห์/เดือนเดียวกัน) ② ไม่มี → ช่วงก่อนหน้าติดกัน */
+const GK={day:'date',week:'week',month:'month',year:'year'};
+function gateSeq(g){
+  if(g==='day') return allDates().slice();
+  if(g==='week') return availWeeks().map(w=>w.from);
+  if(g==='month') return availMonths().map(m=>m.key);
+  if(g==='year') return availYears().map(y=>String(y.ce));
+  return [];
+}
+function gateYoy(g,v){
+  if(!v) return null; const seq=gateSeq(g);
+  if(g==='day'||g==='month'){ const x=(+v.slice(0,4)-1)+v.slice(4); return seq.includes(x)?x:null; }
+  if(g==='year'){ const x=String(+v-1); return seq.includes(x)?x:null; }
+  if(g==='week'){ const wk=isoWeekRange(v).wk; const c=seq.filter(x=>x<v && isoWeekRange(x).wk===wk && +v.slice(0,4)-+x.slice(0,4)<=1);
+    return c.length?c[c.length-1]:null; }
+  return null;
+}
+function gateAutoC(g,v){
+  const y=gateYoy(g,v); if(y) return y;
+  const seq=gateSeq(g), i=seq.indexOf(v);
+  if(i>0) return seq[i-1];
+  return seq[i+1]||v||'';
+}
+/* ชุดลัดของ "กำหนดช่วงเอง" — คำนวณจากวันที่มีข้อมูลจริง */
+function gateCustomPreset(kind){
+  const d=allDates(), n=d.length; if(!n) return {p1:'',p2:'',c1:'',c2:''};
+  if(kind==='d7'){ const P=d.slice(Math.max(0,n-7)), C=d.slice(Math.max(0,n-14),Math.max(0,n-7)), c=C.length?C:P;
+    return {p1:P[0],p2:P[P.length-1],c1:c[0],c2:c[c.length-1]}; }
+  if(kind==='y'){ const ys=[...new Set(d.map(x=>x.slice(0,4)))]; const yL=ys[ys.length-1], yP=ys.length>1?ys[ys.length-2]:yL;
+    const L=d.filter(x=>x.startsWith(yL)), Q=d.filter(x=>x.startsWith(yP));
+    return {p1:L[0],p2:L[L.length-1],c1:Q[0],c2:Q[Q.length-1]}; }
+  const mk=d[n-1].slice(0,7), L=d.filter(x=>x.startsWith(mk));
+  let Q=d.filter(x=>x.startsWith((+mk.slice(0,4)-1)+mk.slice(4)));
+  if(!Q.length){ const before=d.filter(x=>x<L[0]); if(before.length){ const pm=before[before.length-1].slice(0,7); Q=before.filter(x=>x.startsWith(pm)); } }
+  if(!Q.length) Q=L;
+  return {p1:L[0],p2:L[L.length-1],c1:Q[0],c2:Q[Q.length-1]};
+}
+/* ตั้งค่าเริ่มต้นทุกมุมมอง: ช่วงหลัก = ล่าสุด · ช่วงเทียบ = ช่วงเดียวกันปีก่อน (หรือช่วงก่อนหน้า) */
 function setDefaultPicks(){
-  const b=dateBounds(), ms=availMonths(), ys=availYears();
-  const lastM=(ms.slice(-1)[0]||{}).key, prevM=(ms.slice(-2)[0]||ms.slice(-1)[0]||{}).key;
-  const lastY=(ys.slice(-1)[0]||{}).ce, prevY=(ys.slice(-2)[0]||ys.slice(-1)[0]||{}).ce;
-  const mRange=(key)=>{ if(!key) return {from:b.min,to:b.max}; const [y,m]=key.split('-').map(Number); return {from:key+'-01',to:key+'-'+lastDay(y,m)}; };
-  const pr=mRange(lastM), cr=mRange(prevM);
-  const wkP=b.max?isoWeekRange(b.max).from:'', wkC=b.min?isoWeekRange(b.min).from:'';
-  state.pick.P={ date:b.max, week:wkP, month:lastM, year:String(lastY), from:pr.from, to:pr.to };
-  state.pick.C={ date:b.min, week:wkC, month:prevM, year:String(prevY), from:cr.from, to:cr.to };
+  const P={}, C={};
+  ['day','week','month','year'].forEach(g=>{ const seq=gateSeq(g), k=GK[g];
+    const v=seq.length?seq[seq.length-1]:''; P[k]=v; C[k]=v?gateAutoC(g,v):''; });
+  const cu=gateCustomPreset('m'); P.from=cu.p1; P.to=cu.p2; C.from=cu.c1; C.to=cu.c2;
+  state.pick.P=P; state.pick.C=C;
 }
 
 const LS_KEY='gateIntensity.v2';
@@ -1125,16 +1191,28 @@ function saveSettings(){
 function loadSettings(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)); }catch(e){ return null; } }
 /* ===== คงข้อมูลที่ "อัปโหลดจริง" ไว้ข้ามการเปิด-ปิดไฟล์ (เฉพาะข้อมูลจากผู้ใช้) ===== */
 const GATE_DATA_KEY='sbk.gate.v2';
+/* v53: คืนค่า true/false — โมดูลซิงก์ Drive ใช้ตัดสินว่าจะ "จำ" ไฟล์ที่ซิงก์แล้วหรือไม่
+   ทำไม: ถ้าบันทึกลงเครื่องไม่สำเร็จ (พื้นที่เต็ม/โหมดส่วนตัว) แต่ระบบจำว่าซิงก์แล้ว
+   เปิดครั้งหน้าข้อมูลจะหายและจะไม่ถูกดึงใหม่อีกเลย */
 function saveGateData(){
-  try{ localStorage.setItem(GATE_DATA_KEY, JSON.stringify({daily:GDAILY, meta:DATA.gateMeta})); }
-  catch(e){ showToast('พื้นที่จัดเก็บไม่พอ — ข้อมูลจะอยู่เฉพาะรอบนี้','err'); }
+  try{ localStorage.setItem(GATE_DATA_KEY, JSON.stringify({daily:GDAILY, meta:DATA.gateMeta})); return true; }
+  catch(e){ showToast('พื้นที่จัดเก็บในเครื่องไม่พอ — ข้อมูลจะอยู่เฉพาะรอบนี้ (เปิดใหม่ต้องนำเข้า/ซิงก์อีกครั้ง)','err'); return false; }
 }
 function loadGateData(){
   try{ localStorage.removeItem('sbk.gate.v1'); }catch(e){}   // ทิ้งข้อมูลค้างจากเวอร์ชันก่อนหน้า (กันป้ายเดือนผิด)
+  /* v53: ตรวจรูปแบบทีละวันก่อนรับเข้า — ข้อมูลเสียบางวัน (แก้มือ/ตัดกลางทาง) ไม่ทำให้ทั้งหน้าพัง */
   try{ const s=JSON.parse(localStorage.getItem(GATE_DATA_KEY));
-    if(s && s.daily){ Object.keys(s.daily).forEach(d=>GDAILY[d]=s.daily[d]);
-      if(s.meta) Object.keys(s.meta).forEach(id=>{ if(!DATA.gateMeta[id]) DATA.gateMeta[id]=s.meta[id]; }); }
-  }catch(e){}
+    if(s && s.daily && typeof s.daily==='object'){
+      Object.keys(s.daily).forEach(d=>{
+        const day=s.daily[d];
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(d) || !day || typeof day!=='object') return;
+        const clean={};
+        Object.keys(day).forEach(g=>{ const a=day[g]; if(Array.isArray(a)) clean[g]=a.map(v=>Number.isFinite(+v)?+v:0); });
+        GDAILY[d]=clean;
+      });
+      if(s.meta && typeof s.meta==='object') Object.keys(s.meta).forEach(id=>{ const m=s.meta[id];
+        if(!DATA.gateMeta[id] && m && typeof m.name==='string') DATA.gateMeta[id]={name:m.name, floor:String(m.floor||'อื่นๆ')}; }); }
+  }catch(e){ console.error('loadGateData:',e); }
 }
 function fillHourSelect(sel,def){ sel.innerHTML=DATA.hours.map((h,i)=>`<option value="${i}" ${i===def?'selected':''}>${h} น.</option>`).join(''); }
 
@@ -1145,25 +1223,77 @@ function setGranUI(){ document.querySelectorAll('#granSeg button').forEach(b=>b.
    ทุกโหมดเป็น dropdown ที่ลิสต์ "เฉพาะข้อมูลจริงจากไฟล์ที่อัปโหลด" — ไม่มีปฏิทินเปิดเดือน/ปีที่ไม่มีข้อมูล */
 function pickerHTML(side){
   const pk=state.pick[side]||{}, b=dateBounds(), g=state.gran;
-  const F=`class="field w-full text-sm font-medium rounded-xl px-3 py-2.5"`;
-  const dates=allDates();
-  const opt=(val,label,sel)=>`<option value="${val}" ${sel?'selected':''}>${label}</option>`;
-  if(!dates.length) return `<select ${F} disabled><option>— ยังไม่มีข้อมูล —</option></select>`;
+  const F=`class="field dn-sel w-full"`;
+  const asc=allDates();
+  if(!asc.length) return `<select ${F} disabled><option>— ยังไม่มีข้อมูล —</option></select>`;
+  /* v54: ล่าสุดขึ้นก่อน (★) + จัดกลุ่ม — รายวันตามเดือน, สัปดาห์/เดือนตามปี พ.ศ. */
+  const build=(items,cur,grp)=>{ let h='', cg=null; const last=items.length-1;
+    for(let i=last;i>=0;i--){ const it=items[i], gname=grp?grp(it):'';
+      if(gname!==cg){ if(cg) h+='</optgroup>'; if(gname) h+=`<optgroup label="${gname}">`; cg=gname; }
+      h+=`<option value="${it.v}" ${String(it.v)===String(cur)?'selected':''}>${i===last?'★ ':''}${it.l}</option>`; }
+    if(cg) h+='</optgroup>'; return h; };
+  const byMonth=it=>{ const [y,m]=it.v.split('-').map(Number); return TH_MON[m]+' '+(y+543); };
+  const byYear=it=>'ปี '+(+String(it.v).slice(0,4)+543);
+  const lab=`aria-label="${side==='P'?'ช่วงหลัก':'ช่วงเปรียบเทียบ'}"`;
   if(g==='day')
-    return `<select id="pk-${side}-date" ${F}>${dates.map(d=>opt(d,fmtThaiDate(d), d===(pk.date||b.max))).join('')}</select>`;
-  if(g==='week'){
-    const ws=availWeeks(); const cur=pk.week||ws[ws.length-1].from;
-    return `<select id="pk-${side}-week" ${F}>${ws.map(w=>opt(w.from,w.label, w.from===cur)).join('')}</select>`;
-  }
+    return `<select id="pk-${side}-date" ${F} ${lab}>${build(asc.map(d=>({v:d,l:thDow(d)+' '+fmtThaiDate(d)})), pk.date||b.max, byMonth)}</select>`;
+  if(g==='week'){ const ws=availWeeks();
+    return `<select id="pk-${side}-week" ${F} ${lab}>${build(ws.map(w=>({v:w.from,l:w.label})), pk.week||(ws.length?ws[ws.length-1].from:''), byYear)}</select>`; }
   if(g==='month')
-    return `<select id="pk-${side}-month" ${F}>${availMonths().map(m=>opt(m.key,m.label, m.key===pk.month)).join('')}</select>`;
+    return `<select id="pk-${side}-month" ${F} ${lab}>${build(availMonths().map(m=>({v:m.key,l:m.label+' · '+daysIn(m.key)+' วัน'})), pk.month, byYear)}</select>`;
   if(g==='year')
-    return `<select id="pk-${side}-year" ${F}>${availYears().map(y=>opt(y.ce,y.label, String(y.ce)===String(pk.year))).join('')}</select>`;
-  // กำหนดช่วงเอง: เลือกวันเริ่ม–วันสิ้นสุด จากรายการวันจริงสองช่อง
+    return `<select id="pk-${side}-year" ${F} ${lab}>${build(availYears().map(y=>({v:String(y.ce),l:y.label+' · '+daysIn(String(y.ce))+' วัน'})), pk.year, null)}</select>`;
+  // กำหนดช่วงเอง: วันเริ่ม–วันสิ้นสุด (ล่าสุดก่อน จัดกลุ่มตามเดือน)
+  const it=asc.map(d=>({v:d,l:thDow(d)+' '+fmtThaiDate(d)}));
   return `<div class="grid grid-cols-2 gap-2">
-      <select id="pk-${side}-from" ${F}>${dates.map(d=>opt(d,fmtThaiDate(d), d===(pk.from||b.min))).join('')}</select>
-      <select id="pk-${side}-to" ${F}>${dates.map(d=>opt(d,fmtThaiDate(d), d===(pk.to||b.max))).join('')}</select>
+      <select id="pk-${side}-from" ${F} aria-label="ตั้งแต่วันที่">${build(it, pk.from||b.min, byMonth)}</select>
+      <select id="pk-${side}-to" ${F} aria-label="ถึงวันที่">${build(it, pk.to||b.max, byMonth)}</select>
     </div>`;
+}
+const TH_DOW_S=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'];
+function thDow(iso){ const [y,m,d]=iso.split('-').map(Number); return TH_DOW_S[new Date(y,m-1,d).getDay()]; }
+function daysIn(prefix){ return allDates().filter(d=>d.startsWith(prefix)).length; }
+/* v54: สถานะปุ่ม ‹ › / ปุ่มลัด / ป้ายความสัมพันธ์ของช่วงเทียบ */
+function gateSideUI(){
+  const g=state.gran, cu=g==='custom', panel=document.querySelector('.ctl-panel'); if(!panel) return;
+  panel.classList.toggle('gt-custom',cu);
+  const seq=gateSeq(g), k=GK[g];
+  const iP=cu?-1:seq.indexOf(String(state.pick.P[k]||'')), iC=cu?-1:seq.indexOf(String(state.pick.C[k]||''));
+  const dis=(id,v)=>{ const el=$(id); if(el) el.disabled=v; };
+  dis('gtPrevP',cu||iP<=0); dis('gtNextP',cu||iP<0||iP>=seq.length-1);
+  dis('gtPrevC',cu||iC<=0); dis('gtNextC',cu||iC<0||iC>=seq.length-1);
+  const q=s=>panel.querySelector(s);
+  const vP=String(state.pick.P[k]||''), vC=String(state.pick.C[k]||'');
+  if(q('[data-gq="latest"]')) q('[data-gq="latest"]').disabled=!seq.length||iP===seq.length-1;
+  const yoy=cu?null:gateYoy(g,vP);
+  if(q('[data-gq="yoy"]')) q('[data-gq="yoy"]').disabled=!yoy;
+  if(q('[data-gq="prev"]')) q('[data-gq="prev"]').disabled=iP<=0;
+  const rel=$('gtRel'); if(rel){
+    let r=''; if(!cu && seq.length){ if(vP===vC) r='⚠ เป็นช่วงเดียวกับช่วงหลัก'; else if(yoy && vC===yoy) r='✓ ช่วงเดียวกันของปีก่อน'; else if(iC===iP-1) r='✓ ช่วงก่อนหน้าติดกัน'; }
+    rel.textContent=r; rel.classList.toggle('warn',/^⚠/.test(r));
+    // v55: แสดงความสัมพันธ์ด้วยการไฮไลต์ปุ่มลัดแทนข้อความยาว (ประหยัดพื้นที่) · ช่วงซ้ำกับช่วงหลัก → กรอบแดง
+    const yb=q('[data-gq="yoy"]'), pb=q('[data-gq="prev"]');
+    if(yb) yb.classList.toggle('on', !cu && !!yoy && vC===yoy);
+    if(pb) pb.classList.toggle('on', !cu && iC===iP-1 && iP>0 && !(yoy && vC===yoy));
+    const sc=$('gtStripC'); if(sc){ sc.classList.toggle('gtc-warn', /^⚠/.test(r)); sc.title=r||''; } }
+}
+function gateStep(side,dir){
+  const g=state.gran; if(g==='custom') return;
+  const seq=gateSeq(g), k=GK[g]; let i=seq.indexOf(String(state.pick[side][k]||'')); if(i<0) i=seq.length-1;
+  const j=i+dir; if(j<0||j>=seq.length) return;
+  state.pick[side][k]=seq[j]; if(side==='P') state.pick.C[k]=gateAutoC(g,seq[j]);
+  rebuildPickers(); saveSettings(); render();
+}
+function gateQuick(kind){
+  const g=state.gran, seq=gateSeq(g), k=GK[g];
+  if(kind==='latest'){ if(!seq.length) return; const v=seq[seq.length-1]; state.pick.P[k]=v; state.pick.C[k]=gateAutoC(g,v); }
+  else if(kind==='yoy'){ const y=gateYoy(g,String(state.pick.P[k]||'')); if(!y){ showToast('ไม่มีข้อมูลช่วงเดียวกันของปีก่อน','err'); return; } state.pick.C[k]=y; }
+  else if(kind==='prev'){ const i=seq.indexOf(String(state.pick.P[k]||'')); if(i<=0) return; state.pick.C[k]=seq[i-1]; }
+  rebuildPickers(); saveSettings(); render();
+}
+function gateCustomQuick(kind){
+  const r=gateCustomPreset(kind); Object.assign(state.pick.P,{from:r.p1,to:r.p2}); Object.assign(state.pick.C,{from:r.c1,to:r.c2});
+  rebuildPickers(); saveSettings(); render();
 }
 function rebuildPickers(){
   $('pickP').innerHTML=pickerHTML('P'); $('pickC').innerHTML=pickerHTML('C');
@@ -1171,6 +1301,7 @@ function rebuildPickers(){
   ['P','C'].forEach(side=>['date','week','month','year','from','to'].forEach(suf=>{
     const el=$('pk-'+side+'-'+suf); if(el) updatePickFromInput(side, el);
   }));
+  gateSideUI();
 }
 /* อ่านค่าจาก dropdown ที่เปลี่ยน → เก็บลง state.pick */
 function updatePickFromInput(side,el){
@@ -1224,9 +1355,19 @@ function attachEvents(){
   ['pickP','pickC'].forEach(pid=>{
     $(pid).addEventListener('change',e=>{
       const side = pid==='pickP' ? 'P' : 'C';
-      updatePickFromInput(side, e.target); saveSettings(); render();
+      updatePickFromInput(side, e.target);
+      // v54: เปลี่ยนช่วงหลัก → ช่วงเทียบตามอัตโนมัติ (ปีก่อน/ช่วงก่อนหน้า) · ปรับเองต่อได้ที่ฝั่งเทียบ
+      if(side==='P' && state.gran!=='custom'){ const k=GK[state.gran]; state.pick.C[k]=gateAutoC(state.gran,String(state.pick.P[k]||'')); rebuildPickers(); }
+      else gateSideUI();
+      saveSettings(); render();
     });
   });
+  // v54: ปุ่ม ‹ › และปุ่มลัดของแผงเลือกช่วง
+  { const panel=document.querySelector('.ctl-panel'); if(panel) panel.addEventListener('click',e=>{
+      const st=e.target.closest('.gt-step'); if(st && !st.disabled){ gateStep(st.dataset.side, +st.dataset.dir); return; }
+      const ch=e.target.closest('.dn-chip'); if(!ch || ch.disabled) return;
+      if(ch.dataset.gq) gateQuick(ch.dataset.gq); else if(ch.dataset.gcu) gateCustomQuick(ch.dataset.gcu);
+    }); }
   $('selFrom').addEventListener('change',e=>{
     state.hourFrom=+e.target.value;
     if(state.hourFrom>state.hourTo){ state.hourTo=state.hourFrom; $('selTo').value=state.hourTo; }
@@ -1271,9 +1412,11 @@ function attachEvents(){
 function setChartTypeUI(){
   document.querySelectorAll('.chartType').forEach(b=>{
     const on=b.dataset.type===state.chartType;
-    b.style.background = on ? 'var(--surface)' : 'transparent';
-    b.style.color = on ? 'var(--text)' : 'var(--text-soft)';
-    b.style.boxShadow = on ? 'var(--shadow)' : 'none';
+    // v54: ปุ่มที่เลือกเป็นโทนทองเดียวกับแถบรูปแบบการเปรียบเทียบ
+    b.style.background = on ? 'linear-gradient(135deg,#f6d27a,#cf9f2b)' : 'transparent';
+    b.style.color = on ? '#33260a' : 'var(--text-soft)';
+    b.style.boxShadow = on ? '0 2px 8px rgba(207,159,43,.4)' : 'none';
+    b.setAttribute('aria-pressed', on?'true':'false');
   });
 }
 
@@ -1298,6 +1441,10 @@ function render(){
   state._last={P,C,labels,baseArr,compArr};   // เก็บไว้ให้ตัวออกรายงานใช้ซ้ำ
 
   $('lgBase').textContent=P.label; $('lgComp').textContent=C.label;
+  { const dp=$('gtDaysP'), dc=$('gtDaysC'); if(dp) dp.textContent=P.nDays?P.nDays+' วัน':''; if(dc) dc.textContent=C.nDays?C.nDays+' วัน':'';
+    /* v55: จำนวนวันสองช่วงไม่เท่ากัน (เช่น เดือนล่าสุดเพิ่งมี 2 วัน) — แจ้งสั้น ๆ ว่าเทียบด้วยค่าเฉลี่ยต่อวัน */
+    const nt=$('gtNote'); if(nt){ const diff=P.nDays>0 && C.nDays>0 && P.nDays!==C.nDays;
+      nt.hidden=!diff; if(diff) nt.textContent=`ℹ️ ช่วงหลักมีข้อมูล ${P.nDays} วัน · ช่วงเทียบ ${C.nDays} วัน — ตัวเลขทั้งหมดเทียบด้วย "ค่าเฉลี่ยต่อวัน" จึงเปรียบเทียบกันได้ถูกต้อง${P.nDays<7?' (ช่วงหลักข้อมูลยังน้อย ควรตีความด้วยความระมัดระวัง)':''}`; } }
   $('thBase').textContent=P.label; $('thComp').textContent=C.label;
   const granName={day:'รายวัน',week:'รายสัปดาห์',month:'รายเดือน',year:'รายปี',custom:'กำหนดช่วงเอง'}[state.gran]||'';
   if(!allDates().length){
@@ -1475,11 +1622,13 @@ function handleUpload(e){
   });
 }
 function finalizeImport(daysAdded,errs){
-  if(daysAdded===0){ showToast('ไม่พบชีตข้อมูลรายวันที่อ่านได้'+(errs?(' ('+errs+' ไฟล์ผิดพลาด)'):''),'err'); return; }
+  if(daysAdded===0){ showToast('ไม่พบชีตข้อมูลรายวันที่อ่านได้'+(errs?(' ('+errs+' ไฟล์ผิดพลาด)'):'')+' — ชื่อชีตต้องเป็นวันที่ เช่น "1 พ.ค. 69"','err'); return false; }
   buildGateList();
   activeGateIds().forEach(g=>state.selectedGates.add(g));
-  setDefaultPicks(); setGranUI(); rebuildPickers(); syncGateCheckboxes(); saveSettings(); saveGateData(); render();
-  showToast('นำเข้าสำเร็จ '+daysAdded+' วัน'+(errs?(' · ข้าม '+errs+' ไฟล์'):'')+' — ใช้ได้ทุกหน้า และจะถูกจำไว้ให้','ok');
+  setDefaultPicks(); setGranUI(); rebuildPickers(); syncGateCheckboxes(); saveSettings();
+  const stored=saveGateData(); render();
+  if(stored) showToast('นำเข้าสำเร็จ '+daysAdded+' วัน'+(errs?(' · ข้าม '+errs+' ไฟล์'):'')+' — ใช้ได้ทุกหน้า และจะถูกจำไว้ให้','ok');
+  return stored;
 }
 /* ล้างข้อมูลทั้งหมด (ทุกหน้า) แล้วพร้อมนำเข้าใหม่ */
 function clearAllData(){
@@ -1501,6 +1650,9 @@ function doClearAllData(){
   state.selectedGates.clear();
   try{ localStorage.removeItem(GATE_DATA_KEY); }catch(e){}
   if(window.SBKDensityClear){ try{ window.SBKDensityClear(); }catch(e){ console.error(e); } }
+  /* v53: ลืมประวัติซิงก์ Drive ด้วย — เดิมล้างข้อมูลแล้วกดซิงก์ ระบบตอบ "ข้อมูลเป็นปัจจุบันแล้ว"
+     เพราะยังจำว่าไฟล์เหล่านั้นนำเข้าไปแล้ว ทำให้แดชบอร์ดว่างค้างโดยดึงกลับไม่ได้ */
+  if(window.SBKDrive && SBKDrive.forget){ try{ SBKDrive.forget(true); }catch(e){ console.error(e); } }
   buildGateList(); setDefaultPicks(); setGranUI(); rebuildPickers(); syncGateCheckboxes(); saveSettings(); render();
   showToast('ล้างข้อมูลทั้งหมดแล้ว — นำเข้าไฟล์ใหม่ได้เลย','ok');
 }
@@ -1578,7 +1730,9 @@ function sheetNameToDate(sn){
   /* ปีในชื่อชีตมีได้ 3 แบบ: 68 (พ.ศ.ย่อ) · 2569 (พ.ศ.เต็ม) · 2026 (ค.ศ.เต็ม)
      ทำไมต้องแยก: ถ้าเหมารวมเป็น พ.ศ. เสมอ ไฟล์ที่ใช้ ค.ศ. จะเพี้ยนไป 543 ปี */
   let be;
-  if(y<100) be = 2500+y;                 // 68 -> 2568
+  /* v53: ปีย่อ 2 หลักที่ตีความเป็น พ.ศ. แล้วได้ก่อน ค.ศ. 2010 (เช่น "26" → พ.ศ.2526 = ค.ศ.1983)
+     ถือเป็น ค.ศ. ย่อ ("26" → ค.ศ.2026) — ไม่งั้นข้อมูลจะไปตกปี 1983 แบบเงียบ ๆ */
+  if(y<100) be = (2500+y-543 < 2010) ? (2000+y+543) : (2500+y);   // 68 -> 2568 · 26 -> 2569
   else if(y>=2400) be = y;               // 2569 -> พ.ศ. อยู่แล้ว
   else if(y>=1900) be = y+543;           // 2026 -> 2569
   else return null;
@@ -1620,8 +1774,10 @@ let previewCanvas=null;
 /* สร้าง "รายงาน Infographic" ของหน้ารายประตู (วาดใหม่ ไม่ใช่แคปหน้าจอ) */
 function openPreview(){
   if(!window.SBKReport){ showToast('ตัวสร้างรายงานยังไม่พร้อม ลองรีเฟรชหน้า','err'); return; }
+  if(!allDates().length){ showToast('ยังไม่มีข้อมูล — นำเข้าไฟล์หรือซิงก์ Drive ก่อนออกรายงาน','err'); return; }
   if(state.selectedGates.size===0){ showToast('กรุณาเลือกอย่างน้อย 1 ประตู','err'); return; }
   const {P,C,labels,baseArr,compArr}=computeSeries();
+  if(P.nDays===0){ showToast('ช่วงหลักไม่มีข้อมูล — เลือกช่วงที่มีข้อมูลก่อนออกรายงาน','err'); return; }
   const baseLabel=P.label, compLabel=C.label;
   const sumBase=baseArr.reduce((a,b)=>a+b,0), sumComp=compArr.reduce((a,b)=>a+b,0);
   // ทิศทางที่ถูกต้อง: ช่วงหลักเทียบช่วงเปรียบเทียบ
@@ -1666,10 +1822,17 @@ function openPreview(){
     chart:{ type:state.chartType==='bar'?'bar':'line', labels, a:{name:baseLabel,data:baseArr}, b:{name:compLabel,data:compArr} },
     analysis,
     table:{ head:['เวลา', baseLabel, compLabel, 'ผลต่าง', '% เทียบ'], rows,
-      foot:['รวม', fmt(sumBase), fmt(sumComp),
+      foot:['รวม (เฉลี่ย/วัน)', fmt(sumBase), fmt(sumComp),
         `<span style="color:${(variance===null||variance>=0)?'#059669':'#e11d48'};font-weight:800">${sumBase-sumComp>=0?'+':''}${fmt(sumBase-sumComp)}</span>`,
         `<span style="color:${(variance===null||variance>=0)?'#059669':'#e11d48'};font-weight:800">${variance===null?'—':(variance>=0?'+':'')+fmt1(variance)+'%'}</span>`] },
-    formula:'นิยาม: ค่าเฉลี่ยรายชั่วโมง = (ผลรวมทราฟฟิกของประตูที่เลือกในชั่วโมงนั้นในช่วงที่เลือก) ÷ จำนวนวันในช่วง',
+    formula:'นิยาม: ค่าเฉลี่ยรายชั่วโมง = (ผลรวมทราฟฟิกของประตูที่เลือกในชั่วโมงนั้นในช่วงที่เลือก) ÷ จำนวนวันที่มีข้อมูลในช่วง',
+    /* v53: ขอบเขตข้อมูล — รายงานทางการต้องบอกว่าตัวเลขมาจากกี่วัน เพื่อให้ผู้อ่านประเมินความน่าเชื่อถือได้เอง */
+    notes:[
+      `ขอบเขตข้อมูล: ${baseLabel} มีข้อมูล ${P.nDays} วัน (${fmtThaiDate(P.from)} – ${fmtThaiDate(P.to)}) · ${compLabel} มีข้อมูล ${C.nDays} วัน (${fmtThaiDate(C.from)} – ${fmtThaiDate(C.to)})`,
+      (P.nDays!==C.nDays ? 'จำนวนวันสองช่วงไม่เท่ากัน จึงเปรียบเทียบด้วยค่าเฉลี่ยต่อวัน' : ''),
+      ((P.nDays===0||C.nDays===0) ? '⚠ มีช่วงที่ไม่มีข้อมูล — ตัวเลขฝั่งนั้นเป็นศูนย์ ไม่ควรใช้สรุปผล' : ''),
+      `ประตูที่นำมาคำนวณ ${state.selectedGates.size} ประตู · ช่วงเวลา ${labels[0]}–${labels[labels.length-1]} น.`
+    ].filter(Boolean),
     source:'แหล่งข้อมูล: ไฟล์สรุปยอดลูกค้าเข้ารายวัน (Seacon Bangkae) · ประมวลผลโดย SBK Analytics'
   });
 }
@@ -1712,16 +1875,26 @@ function safeDrawChart(labels,b,c,baseLabel,compLabel){
 }
 
 /* แสดงแถบแจ้ง error แบบเห็นชัด แทนที่จะปล่อยหน้าว่างเปล่า */
+/* v53: แถบแจ้ง error แตะเพื่อปิดได้ + ซ่อนเองใน 12 วินาที + กรอง error ที่ไม่กระทบการทำงาน
+   ทำไม: เดิมแถบแดงค้างบังหัวจอถาวร แม้เป็น error จากสคริปต์ภายนอก (CDN) ที่ไม่มีผลต่อข้อมูล */
+let __fatalT=null;
 function showFatal(e){
-  const f=$('fatal'); if(f){ f.textContent='เกิดข้อผิดพลาดในการแสดงผล: '+((e&&e.message)||e); f.classList.remove('hidden'); }
+  const msg=String((e&&e.message)||e||'');
   console.error(e);
+  if(/^Script error\.?$|ResizeObserver loop/i.test(msg)) return;
+  const f=$('fatal'); if(!f) return;
+  f.textContent='เกิดข้อผิดพลาด: '+msg+' — ลองรีเฟรชหน้า (แตะเพื่อปิด)';
+  f.style.cursor='pointer'; f.onclick=()=>f.classList.add('hidden');
+  f.classList.remove('hidden');
+  clearTimeout(__fatalT); __fatalT=setTimeout(()=>f.classList.add('hidden'),12000);
 }
 
 /* Bootstrap: เรนเดอร์ข้อมูลทันทีที่ DOM พร้อม (ไม่ต้องรอ CDN ของกราฟ) */
 let __inited=false;
 function boot(){ if(__inited) return; __inited=true; try{ init(); }catch(e){ showFatal(e); } }
 // ตัวดักจับข้อผิดพลาดระดับ global → แสดงแถบแจ้งเตือนแทนที่จะเงียบ (ช่วยให้เห็นปัญหาเร็ว)
-window.addEventListener('error', (ev)=>{ try{ showFatal((ev&&(ev.error||ev.message))||'unknown'); }catch(_){} });
+window.addEventListener('error', (ev)=>{ try{ if(ev && ev.target && ev.target!==window) return;   // โหลดรูป/สคริปต์ไม่สำเร็จ ไม่ใช่บั๊กของโปรแกรม
+  showFatal((ev&&(ev.error||ev.message))||'unknown'); }catch(_){} });
 window.addEventListener('unhandledrejection', (ev)=>{ try{ showFatal((ev&&ev.reason)||'promise rejection'); }catch(_){} });
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot);
 else boot();
@@ -1763,6 +1936,13 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
     '2026-05-31','2026-06-01','2026-06-03','2026-07-29','2026-07-30','2026-08-12','2026-10-13','2026-10-23',
     '2026-12-07','2026-12-10','2026-12-31'
   ]);
+  /* v53: ปีที่มีปฏิทินวันหยุดแล้ว — ข้อมูลปีอื่น (เช่น 2570) วันหยุดจะถูกนับเป็นวันธรรมดาแบบเงียบ ๆ
+     จึงแจ้งเตือนบนหน้าจอ/รายงาน ให้เพิ่มวันหยุดของปีนั้นในรายการด้านบนตามประกาศราชการ */
+  const HOL_YEARS = new Set([...TH_HOLIDAYS].map(d=>+d.slice(0,4)));
+  function holWarn(days){
+    const miss=[...new Set((days||[]).map(r=>r.ce).filter(y=>!HOL_YEARS.has(y)))].sort();
+    return miss.length ? `⚠ ยังไม่มีปฏิทินวันหยุดนักขัตฤกษ์ปี ${miss.map(y=>y+543).join(', ')} — วันหยุดของปีนั้นถูกนับเป็นวันปกติ` : '';
+  }
   // dow: จันทร์=0 … อาทิตย์=6 (เก็บเป็น (getDay()+6)%7)
   const DAYTYPE = {
     wd:  { label:'จ–ศ',        test:r=>r.dow<=4 && !TH_HOLIDAYS.has(r.date) },
@@ -1772,8 +1952,8 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
   };
 
   const $   = (id)=>document.getElementById(id);
-  const fmt = (n)=>Number.isFinite(n)?Math.round(n).toLocaleString('th-TH'):'0';
-  const fmt1= (n)=>Number.isFinite(n)?(Math.round(n*10)/10).toLocaleString('th-TH',{maximumFractionDigits:1}):'0';
+  const fmt = (n)=>Number.isFinite(n)?(Math.round(n)||0).toLocaleString('th-TH'):'0';                 // ||0 กัน "-0"
+  const fmt1= (n)=>Number.isFinite(n)?((Math.round(n*10)/10)||0).toLocaleString('th-TH',{maximumFractionDigits:1}):'0';
   const cvar= (n)=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   // แปลง #RRGGBB → rgba() (กัน html2canvas parse hex 8 หลัก/transparent ผิดพลาด)
   const rgbaHex=(hex,a)=>{ const n=parseInt(hex.slice(1),16); return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`; };
@@ -1783,7 +1963,15 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
     const first=new Date(Date.UTC(t.getUTCFullYear(),0,4));
     return 1+Math.round(((t-first)/86400000 - 3 + ((first.getUTCDay()+6)%7))/7);
   }
-  function pct(a,b){ if(b===0) return a===0?0:null; return (a-b)/b*100; }
+  /* v53: ปีของสัปดาห์ ISO (ไม่ใช่ปีปฏิทิน) — 29–31 ธ.ค. อาจเป็นสัปดาห์ 1 ของปีถัดไป และ 1–3 ม.ค. อาจเป็นสัปดาห์ 53 ของปีก่อน
+     ถ้าจัดกลุ่มด้วยปีปฏิทิน สัปดาห์เดียวจะถูกหั่นเป็นสองแถว และป้าย/ลำดับผิด */
+  function isoWeekYear(d){
+    const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));
+    t.setUTCDate(t.getUTCDate()-((t.getUTCDay()+6)%7)+3); return t.getUTCFullYear();
+  }
+  /* v53: หารด้วย |ฐาน| — ความหนาแน่นรถช่วงค่ำติดลบได้ตามสูตร ถ้าหารด้วยค่าติดลบตรง ๆ เครื่องหมาย % จะกลับด้าน
+     (เช่น −801 เทียบ −126 เดิมแสดง +535% ทั้งที่ผลต่างคือ −675) ตอนนี้ % มีทิศเดียวกับผลต่างเสมอ */
+  function pct(a,b){ if(!Number.isFinite(a)||!Number.isFinite(b)) return null; if(b===0) return a===0?0:null; return (a-b)/Math.abs(b)*100; }
   function pill(p){
     if(p===null || !Number.isFinite(p)) return '<span class="pill pill-0">—</span>';
     const r=Math.round(p*10)/10, cls=r>0?'pill-up':(r<0?'pill-dn':'pill-0');
@@ -1806,7 +1994,10 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
       // อิง "วันที่จริง" เป็นแหล่งความจริง — กัน metadata เดือน/ปีที่อาจค้างจากเวอร์ชันเก่าผิดเพี้ยน
       const ce=+day.date.slice(0,4), mo=+day.date.slice(5,7);
       if(!ce || mo<1 || mo>12) return;
-      ALL.push(Object.assign({},day,{be:ce+543, ce, mo, wk:isoWeek(new Date(day.date+'T00:00:00'))}));
+      const dt=new Date(+day.date.slice(0,4), mo-1, +day.date.slice(8,10));          // วันที่ท้องถิ่น ไม่ผ่าน UTC
+      if(isNaN(dt.getTime())) return;
+      const wy=isoWeekYear(dt);
+      ALL.push(Object.assign({},day,{be:ce+543, ce, mo, wk:isoWeek(dt), wy, wbe:wy+543}));
     }));
   }
   rebuildALL();
@@ -1817,12 +2008,13 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
         label:`${TH_DOW[r.dow]} ${r.d} ${M[r.mo]} ${r.be}`,sub:'1 วัน',days:[r]}))
       .sort((a,b)=> a.days[0].date<b.days[0].date?-1:1);
     if(gran==='week'){
-      const g={}; ALL.forEach(r=>{const k=`${r.be}-W${r.wk}`;(g[k]=g[k]||[]).push(r);});
+      const g={}; ALL.forEach(r=>{const k=`${r.wbe}-W${r.wk}`;(g[k]=g[k]||[]).push(r);});   // v53: ปีสัปดาห์ ISO
       return Object.keys(g).map(k=>{
         const days=g[k].sort((a,b)=> a.date<b.date?-1:1), f=days[0], l=days[days.length-1];
-        const span=(f.mo===l.mo&&f.be===l.be) ? `${f.d}–${l.d} ${M[f.mo]} ${f.be}`
+        const span=(f.date===l.date) ? `${f.d} ${M[f.mo]} ${f.be}`
+                  : (f.mo===l.mo&&f.be===l.be) ? `${f.d}–${l.d} ${M[f.mo]} ${f.be}`
                   : `${f.d} ${M[f.mo]} ${f.be}–${l.d} ${M[l.mo]} ${l.be}`;
-        return {sig:`w${f.wk}`,be:f.be,label:`สัปดาห์ ${f.wk} · ${span}`,sub:`${days.length} วัน`,days};
+        return {sig:`w${f.wk}`,be:f.wbe,label:`สัปดาห์ ${f.wk} · ${span}`,sub:`${days.length} วัน`,days};
       }).sort((a,b)=> a.days[0].date<b.days[0].date?-1:1);
     }
     if(gran==='month'){   // หนึ่งช่วง = หนึ่งเดือนจริง (ปี+เดือน) ไม่รวมข้ามเดือนในปีเดียวกัน
@@ -1862,18 +2054,83 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
   const charts={};
   const built={ p:false, c:false };
 
+  /* v53: ช่วงเทียบอัตโนมัติ — ลำดับความสำคัญ
+     ① ช่วงเดียวกันของปีที่ใกล้ที่สุดก่อนหน้า (วัน/สัปดาห์/เดือน/ประเภทวันเดียวกัน — มาตรฐาน YoY)
+     ② ช่วงก่อนหน้าติดกัน  ③ ช่วงถัดไป (กรณีช่วงหลักเป็นช่วงแรกสุด)
+     เดิม: ถ้าไม่เจอปีก่อนจะไปเลือก "ช่วงแรกสุดของรายการ" ซึ่งมักห่างกันมากและไม่มีความหมาย */
+  function yoyIndex(list,idx){
+    const p=list[idx]; if(!p) return -1; let best=-1;
+    list.forEach((x,i)=>{ if(i!==idx && x.sig===p.sig && x.be<p.be && (best<0 || x.be>list[best].be)) best=i; });
+    return best;
+  }
   function autoCompare(list,idx){
-    const p=list[idx]; let j=list.findIndex(x=>x.sig===p.sig&&x.be!==p.be);
-    if(j<0) j=list.findIndex((x,i)=>i!==idx); return j<0?idx:j;
+    if(!list.length) return 0;
+    const y=yoyIndex(list,idx); if(y>=0) return y;
+    if(idx>0) return idx-1;
+    return list.length>1 ? idx+1 : idx;
+  }
+  /* ป้ายกลุ่มใน dropdown — รายวันจัดกลุ่มตามเดือน, แบบอื่นจัดตามปี (พ.ศ.) */
+  function groupLabel(gran,p){
+    if(gran==='year') return '';
+    const f=p.days[0]; if(gran==='day') return `${TH_MO[f.mo]} ${f.be}`;
+    return `ปี ${p.be}`;
+  }
+  /* v53: รายการเรียง "ล่าสุดขึ้นก่อน" + optgroup — ค่า option ยังเป็น index ของรายการเดิม (เรียงเก่า→ใหม่)
+     จึงไม่กระทบการคำนวณ/การบันทึกค่าที่เลือก */
+  function optionsHTML(list,gran){
+    let html='', cur=null; const last=list.length-1;
+    for(let i=last;i>=0;i--){
+      const p=list[i], g=groupLabel(gran,p);
+      if(g!==cur){ if(cur) html+='</optgroup>'; if(g) html+=`<optgroup label="${g}">`; cur=g; }
+      // รายวัน: ไม่ต่อท้าย "1 วัน" (ซ้ำกับป้ายจำนวนวัน) ให้ข้อความสั้นพอดีจอมือถือ
+      html+=`<option value="${i}">${i===last?'★ ':''}${p.label}${gran==='day'?'':' · '+p.sub}</option>`;
+    }
+    if(cur) html+='</optgroup>';
+    return html;
+  }
+  function relText(list,pi,ci){
+    if(pi===ci) return '⚠ เป็นช่วงเดียวกับช่วงหลัก';
+    if(yoyIndex(list,pi)===ci) return '✓ ช่วงเดียวกันของปีก่อน';
+    if(ci===pi-1) return '✓ ช่วงก่อนหน้าติดกัน';
+    return '';
   }
   function syncSelects(m){
-    const s=ST[m.key], list=buildPeriods(s.gran);
-    if(s.primary==null||s.primary>=list.length) s.primary=0;
-    if(s.compare==null||s.compare>=list.length) s.compare=autoCompare(list,s.primary);
-    const opt=(p,i)=>`<option value="${i}">${p.label} · ${p.sub}</option>`;
-    $('prim-'+m.key).innerHTML=list.map(opt).join('');
-    $('comp-'+m.key).innerHTML=list.map(opt).join('');
-    $('prim-'+m.key).value=s.primary; $('comp-'+m.key).value=s.compare;
+    const s=ST[m.key], list=buildPeriods(s.gran), last=list.length-1;
+    if(s.primary==null||s.primary>last||s.primary<0) s.primary=Math.max(0,last);   // v53: ค่าเริ่มต้น = ล่าสุด
+    if(s.compare==null||s.compare>last||s.compare<0) s.compare=autoCompare(list,s.primary);
+    const opts=list.length?optionsHTML(list,s.gran):'<option>— ยังไม่มีข้อมูล —</option>';
+    const ps=$('prim-'+m.key), cs=$('comp-'+m.key); if(!ps||!cs) return;
+    ps.innerHTML=opts; cs.innerHTML=opts; ps.disabled=cs.disabled=!list.length;
+    if(list.length){ ps.value=s.primary; cs.value=s.compare; }
+    // สถานะปุ่มเลื่อน/ปุ่มลัด
+    const dis=(id,v)=>{ const el=$(id+'-'+m.key); if(el) el.disabled=v; };
+    dis('pprev',!list.length||s.primary<=0); dis('pnext',!list.length||s.primary>=last);
+    dis('cprev',!list.length||s.compare<=0); dis('cnext',!list.length||s.compare>=last);
+    const wrap=$(m.panel);
+    const q=(sel)=>wrap.querySelector(sel);
+    if(q('[data-pq="latest"]')) q('[data-pq="latest"]').disabled=!list.length||s.primary===last;
+    if(q('[data-cq="yoy"]')) q('[data-cq="yoy"]').disabled=yoyIndex(list,s.primary)<0;
+    if(q('[data-cq="prev"]')) q('[data-cq="prev"]').disabled=s.primary<=0;
+    const rel=$('crel-'+m.key); if(rel){ const r=list.length?relText(list,s.primary,s.compare):''; rel.textContent=r; rel.classList.toggle('warn',/^⚠/.test(r)); }
+    const pd=$('pdays-'+m.key), cd=$('cdays-'+m.key);
+    if(pd) pd.textContent=list[s.primary]?list[s.primary].sub:''; if(cd) cd.textContent=list[s.compare]?list[s.compare].sub:'';
+  }
+  function stepPeriod(m,k,dir){
+    const s=ST[m.key], list=buildPeriods(s.gran); if(!list.length) return;
+    const v=(s[k]==null?list.length-1:s[k])+dir; if(v<0||v>=list.length) return;
+    s[k]=v; if(k==='primary') s.compare=autoCompare(list,v);
+    syncSelects(m); renderView(m);
+  }
+  function quickPrimary(m){
+    const s=ST[m.key], list=buildPeriods(s.gran); if(!list.length) return;
+    s.primary=list.length-1; s.compare=autoCompare(list,s.primary); syncSelects(m); renderView(m);
+  }
+  function quickCompare(m,kind){
+    const s=ST[m.key], list=buildPeriods(s.gran); if(!list.length) return;
+    if(kind==='yoy'){ const y=yoyIndex(list,s.primary);
+      if(y<0){ if(window.showToast) showToast('ไม่มีข้อมูลช่วงเดียวกันของปีก่อน','err'); return; } s.compare=y; }
+    else if(kind==='prev'){ if(s.primary<=0) return; s.compare=s.primary-1; }
+    syncSelects(m); renderView(m);
   }
 
   /* ---------- โหมดกำหนดช่วงเอง: เลือกวันเริ่ม–วันจบ ของช่วงหลัก/ช่วงเทียบ อิสระ (ข้ามปีได้) ---------- */
@@ -1893,23 +2150,50 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
     if(pw) pw.classList.toggle('hidden',isCu);
     if(cw) cw.classList.toggle('hidden',isCu);
   }
+  /* v53: ชุดช่วงลัดของโหมดกำหนดช่วงเอง (คำนวณจากวันที่มีข้อมูลจริงเท่านั้น)
+     m  = เดือนล่าสุด เทียบ เดือนเดียวกันปีก่อน (ไม่มี → เดือนก่อนหน้า)
+     d7 = 7 วันล่าสุดที่มีข้อมูล เทียบ 7 วันก่อนหน้านั้น
+     y  = ปีล่าสุด เทียบ ปีก่อน (ไม่มี → ปีเดียวกัน) */
+  function customPreset(kind,dates){
+    const n=dates.length; if(!n) return null;
+    if(kind==='d7'){
+      const P=dates.slice(Math.max(0,n-7)), C=dates.slice(Math.max(0,n-14),Math.max(0,n-7));
+      const c=C.length?C:P;
+      return { p1:P[0].date, p2:P[P.length-1].date, c1:c[0].date, c2:c[c.length-1].date };
+    }
+    if(kind==='y'){
+      const years=[...new Set(dates.map(r=>r.ce))].sort((a,b)=>a-b);
+      const yL=dates.filter(r=>r.ce===years[years.length-1]);
+      const yP=years.length>1?dates.filter(r=>r.ce===years[years.length-2]):yL;
+      return { p1:yL[0].date, p2:yL[yL.length-1].date, c1:yP[0].date, c2:yP[yP.length-1].date };
+    }
+    // m
+    const L=dates[n-1], inM=r=>r.ce===L.ce&&r.mo===L.mo, mL=dates.filter(inM);
+    let mC=dates.filter(r=>r.ce===L.ce-1&&r.mo===L.mo);
+    if(!mC.length){ const before=dates.filter(r=>r.date<mL[0].date); if(before.length){ const B=before[before.length-1]; mC=before.filter(r=>r.ce===B.ce&&r.mo===B.mo); } }
+    if(!mC.length) mC=mL;
+    return { p1:mL[0].date, p2:mL[mL.length-1].date, c1:mC[0].date, c2:mC[mC.length-1].date };
+  }
   function syncCustomRow(m){
     const s=ST[m.key], dates=ALL.slice().sort((a,b)=> a.date<b.date?-1:1);
     if(!dates.length) return;
-    const opt=r=>`<option value="${r.date}">${TH_DOW[r.dow]} ${r.d} ${TH_MO[r.mo]} ${r.be}</option>`;
-    const htmlOpts=dates.map(opt).join('');
-    const ids=['cu-p1','cu-p2','cu-c1','cu-c2'];
-    ids.forEach(id=>{ const el=$(id+'-'+m.key); if(el && el.options.length!==dates.length) el.innerHTML=htmlOpts; });
+    // v53: ล่าสุดขึ้นก่อน + จัดกลุ่มตามเดือน เลือกวันได้เร็วขึ้นมาก
+    let htmlOpts='', cur=null;
+    for(let i=dates.length-1;i>=0;i--){ const r=dates[i], g=`${TH_MO[r.mo]} ${r.be}`;
+      if(g!==cur){ if(cur) htmlOpts+='</optgroup>'; htmlOpts+=`<optgroup label="${g}">`; cur=g; }
+      htmlOpts+=`<option value="${r.date}">${TH_DOW[r.dow]} ${r.d} ${TH_MO[r.mo]} ${r.be}</option>`; }
+    if(cur) htmlOpts+='</optgroup>';
+    const sig=dates.length+'|'+dates[0].date+'|'+dates[dates.length-1].date;
+    ['cu-p1','cu-p2','cu-c1','cu-c2'].forEach(id=>{ const el=$(id+'-'+m.key); if(el && el.dataset.sig!==sig){ el.innerHTML=htmlOpts; el.dataset.sig=sig; } });
     const valid=v=>v && dates.some(r=>r.date===v);
-    // ค่าเริ่มต้น: ช่วงหลัก = ปีล่าสุดทั้งช่วง, ช่วงเทียบ = ปีก่อนหน้า (ถ้ามี) — เทียบข้ามปีได้ทันที
-    if(!valid(s.cu.p1)||!valid(s.cu.p2)||!valid(s.cu.c1)||!valid(s.cu.c2)){
-      const years=[...new Set(dates.map(r=>r.ce))].sort();
-      const yLast=dates.filter(r=>r.ce===years[years.length-1]);
-      const yPrev=years.length>1 ? dates.filter(r=>r.ce===years[years.length-2]) : yLast;
-      s.cu={ p1:yLast[0].date, p2:yLast[yLast.length-1].date, c1:yPrev[0].date, c2:yPrev[yPrev.length-1].date };
-    }
+    // ค่าเริ่มต้น: เดือนล่าสุด เทียบ เดือนเดียวกันปีก่อน
+    if(!valid(s.cu.p1)||!valid(s.cu.p2)||!valid(s.cu.c1)||!valid(s.cu.c2)) s.cu=customPreset('m',dates);
     $('cu-p1-'+m.key).value=s.cu.p1; $('cu-p2-'+m.key).value=s.cu.p2;
     $('cu-c1-'+m.key).value=s.cu.c1; $('cu-c2-'+m.key).value=s.cu.c2;
+  }
+  function quickCustom(m,kind){
+    const dates=ALL.slice().sort((a,b)=> a.date<b.date?-1:1); const r=customPreset(kind,dates); if(!r) return;
+    ST[m.key].cu=r; syncCustomRow(m); renderView(m);
   }
   // คืนช่วงหลัก/ช่วงเทียบตามโหมดปัจจุบัน — ใช้ร่วมทั้งหน้าจอ (renderView) และรายงาน (exportPNG)
   function resolveDensityPC(m){
@@ -1920,8 +2204,8 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
     }
     const list=buildPeriods(s.gran);
     if(!list.length) return {P:null,C:null};
-    if(s.primary==null||s.primary>=list.length) s.primary=0;
-    if(s.compare==null||s.compare>=list.length) s.compare=Math.min(1,list.length-1);
+    if(s.primary==null||s.primary>=list.length||s.primary<0) s.primary=list.length-1;          // v53: ล่าสุดก่อน
+    if(s.compare==null||s.compare>=list.length||s.compare<0) s.compare=autoCompare(list,s.primary);
     return {P:list[s.primary],C:list[s.compare]};
   }
 
@@ -1944,56 +2228,86 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
   function buildView(m){
     const wrap=$(m.panel);
     wrap.innerHTML=`
-      <!-- แผงควบคุมเฉพาะหน้านี้ -->
-      <section class="card p-5 sm:p-6">
-        <!-- แถวบน: ช่วงหลัก + ช่วงเปรียบเทียบ + ปุ่มออกรายงาน -->
-        <div class="flex flex-wrap items-end gap-x-5 sm:gap-x-6 gap-y-4">
-          <div class="flex items-center gap-3">
-            <span style="font-size:1.8rem">${m.icon}</span>
-            <div><div class="text-xs font-semibold" style="color:var(--text-faint)">กำลังดู</div>
+      <!-- แผงควบคุมเฉพาะหน้านี้ (v53: ล่าสุดขึ้นก่อน · ปุ่มเลื่อนช่วง · ปุ่มลัดเลือกช่วงเทียบ) -->
+      <section class="card p-5 sm:p-6 dn-ctl" style="--dn-acc:${m.accent}">
+        <!-- แถวหัว: ชื่อหน้า + ปุ่มออกรายงาน -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="dn-ico" aria-hidden="true">${m.icon}</span>
+            <div class="min-w-0"><div class="text-xs font-semibold" style="color:var(--text-faint)">เปรียบเทียบแยกหมวด</div>
             <div class="text-lg font-bold font-display" style="color:var(--text)">ความหนาแน่น${m.name}</div></div>
           </div>
-          <div class="min-w-[190px] flex-1" id="prim-wrap-${m.key}">
-            <label class="block text-xs font-semibold mb-1.5" style="color:#4f46e5">● ช่วงหลัก (Primary)</label>
-            <select id="prim-${m.key}" class="field w-full text-sm font-medium rounded-xl px-3 py-2.5"></select>
-          </div>
-          <div class="min-w-[190px] flex-1" id="comp-wrap-${m.key}">
-            <label class="block text-xs font-semibold mb-1.5" style="color:#d97706">● ช่วงเปรียบเทียบ (Compare)</label>
-            <select id="comp-${m.key}" class="field w-full text-sm font-medium rounded-xl px-3 py-2.5"></select>
-          </div>
-          <button id="exp-${m.key}" class="text-sm font-semibold px-4 py-2.5 rounded-xl shadow" style="background:linear-gradient(135deg,#f6d27a,#cf9f2b);color:#33260a;box-shadow:0 2px 8px rgba(207,159,43,.35)">📄 ออกรายงาน Infographic</button>
+          <button id="exp-${m.key}" type="button" class="dn-exp">📄 ออกรายงาน Infographic</button>
         </div>
-        <!-- แถวล่าง: มุมมองรายงาน (รูปแบบเปรียบเทียบ) -->
-        <div class="mt-5 pt-4" style="border-top:1px solid var(--border)">
-          <label class="block text-xs font-semibold mb-1.5" style="color:var(--text-soft)">มุมมองรายงาน (รูปแบบเปรียบเทียบ)</label>
-          <div class="seg" id="gran-${m.key}">
-            <button data-v="day" class="on">รายวัน</button>
-            <button data-v="week">รายสัปดาห์</button>
-            <button data-v="month">รายเดือน</button>
-            <button data-v="year">รายปี</button>
+
+        <!-- มุมมองรายงาน (รูปแบบเปรียบเทียบ) -->
+        <div class="dn-mt">
+          <div class="dn-lbl">มุมมองรายงาน</div>
+          <div class="seg dn-seg" id="gran-${m.key}">
+            <button data-v="day" class="on">📅 รายวัน</button>
+            <button data-v="week">🗓️ รายสัปดาห์</button>
+            <button data-v="month">🗂️ รายเดือน</button>
+            <button data-v="year">📆 รายปี</button>
+            <span class="dn-segsep" aria-hidden="true"></span>
             <button data-v="wd">จ–ศ</button>
             <button data-v="sat">เสาร์</button>
             <button data-v="sun">อาทิตย์</button>
             <button data-v="hol">นักขัตฤกษ์</button>
-            <button data-v="custom">กำหนดช่วงเอง</button>
+            <span class="dn-segsep" aria-hidden="true"></span>
+            <button data-v="custom">✏️ กำหนดช่วงเอง</button>
           </div>
-          <!-- แถวกำหนดช่วงเอง: เลือกวันเริ่ม–วันจบ ของทั้งสองช่วง (แสดงเฉพาะโหมดกำหนดช่วงเอง) -->
-          <div id="cu-row-${m.key}" class="hidden flex flex-wrap items-end gap-x-5 sm:gap-x-6 gap-y-4 mt-4 pt-4" style="border-top:1px dashed var(--border)">
-            <div class="min-w-[150px] flex-1">
-              <label class="block text-xs font-semibold mb-1.5" style="color:#4f46e5">● ช่วงหลัก · ตั้งแต่วันที่</label>
-              <select id="cu-p1-${m.key}" class="field w-full text-sm font-medium rounded-xl px-3 py-2.5"></select>
+        </div>
+
+        <!-- ช่วงหลัก / ช่วงเปรียบเทียบ -->
+        <div class="dn-grid dn-mt">
+          <div class="dn-side dn-p" id="prim-wrap-${m.key}">
+            <div class="dn-side-h"><span class="dn-dot"></span>ช่วงหลัก <span class="dn-en">Primary</span>
+              <span class="dn-days" id="pdays-${m.key}"></span></div>
+            <div class="dn-row">
+              <button type="button" class="dn-step" id="pprev-${m.key}" aria-label="ช่วงหลัก: ก่อนหน้า" title="ช่วงก่อนหน้า (เก่ากว่า)">‹</button>
+              <select id="prim-${m.key}" class="field dn-sel" aria-label="เลือกช่วงหลัก"></select>
+              <button type="button" class="dn-step" id="pnext-${m.key}" aria-label="ช่วงหลัก: ถัดไป" title="ช่วงถัดไป (ใหม่กว่า)">›</button>
             </div>
-            <div class="min-w-[150px] flex-1">
-              <label class="block text-xs font-semibold mb-1.5" style="color:#4f46e5">ถึงวันที่</label>
-              <select id="cu-p2-${m.key}" class="field w-full text-sm font-medium rounded-xl px-3 py-2.5"></select>
+            <div class="dn-chips"><button type="button" class="dn-chip" data-pq="latest">⟲ ล่าสุด</button></div>
+          </div>
+          <div class="dn-side dn-c" id="comp-wrap-${m.key}">
+            <div class="dn-side-h"><span class="dn-dot"></span>ช่วงเปรียบเทียบ <span class="dn-en">Compare</span>
+              <span class="dn-days" id="cdays-${m.key}"></span></div>
+            <div class="dn-row">
+              <button type="button" class="dn-step" id="cprev-${m.key}" aria-label="ช่วงเทียบ: ก่อนหน้า" title="ช่วงก่อนหน้า (เก่ากว่า)">‹</button>
+              <select id="comp-${m.key}" class="field dn-sel" aria-label="เลือกช่วงเปรียบเทียบ"></select>
+              <button type="button" class="dn-step" id="cnext-${m.key}" aria-label="ช่วงเทียบ: ถัดไป" title="ช่วงถัดไป (ใหม่กว่า)">›</button>
             </div>
-            <div class="min-w-[150px] flex-1">
-              <label class="block text-xs font-semibold mb-1.5" style="color:#d97706">● ช่วงเปรียบเทียบ · ตั้งแต่วันที่</label>
-              <select id="cu-c1-${m.key}" class="field w-full text-sm font-medium rounded-xl px-3 py-2.5"></select>
+            <div class="dn-chips">
+              <button type="button" class="dn-chip" data-cq="yoy">↺ ช่วงเดียวกันปีก่อน</button>
+              <button type="button" class="dn-chip" data-cq="prev">← ช่วงก่อนหน้า</button>
+              <span class="dn-rel" id="crel-${m.key}"></span>
             </div>
-            <div class="min-w-[150px] flex-1">
-              <label class="block text-xs font-semibold mb-1.5" style="color:#d97706">ถึงวันที่</label>
-              <select id="cu-c2-${m.key}" class="field w-full text-sm font-medium rounded-xl px-3 py-2.5"></select>
+          </div>
+        </div>
+
+        <!-- แถวกำหนดช่วงเอง: เลือกวันเริ่ม–วันจบ ของทั้งสองช่วง (แสดงเฉพาะโหมดกำหนดช่วงเอง) -->
+        <div id="cu-row-${m.key}" class="hidden dn-mt">
+          <div class="dn-chips mb-3">
+            <span class="dn-lbl" style="margin:0">ชุดลัด:</span>
+            <button type="button" class="dn-chip" data-cu="m">เดือนล่าสุด เทียบ ปีก่อน</button>
+            <button type="button" class="dn-chip" data-cu="d7">7 วันล่าสุด เทียบ 7 วันก่อน</button>
+            <button type="button" class="dn-chip" data-cu="y">ปีล่าสุด เทียบ ปีก่อน</button>
+          </div>
+          <div class="dn-grid">
+            <div class="dn-side dn-p">
+              <div class="dn-side-h"><span class="dn-dot"></span>ช่วงหลัก <span class="dn-en">ตั้งแต่ – ถึง</span></div>
+              <div class="grid grid-cols-2 gap-2">
+                <select id="cu-p1-${m.key}" class="field dn-sel" aria-label="ช่วงหลัก ตั้งแต่วันที่"></select>
+                <select id="cu-p2-${m.key}" class="field dn-sel" aria-label="ช่วงหลัก ถึงวันที่"></select>
+              </div>
+            </div>
+            <div class="dn-side dn-c">
+              <div class="dn-side-h"><span class="dn-dot"></span>ช่วงเปรียบเทียบ <span class="dn-en">ตั้งแต่ – ถึง</span></div>
+              <div class="grid grid-cols-2 gap-2">
+                <select id="cu-c1-${m.key}" class="field dn-sel" aria-label="ช่วงเทียบ ตั้งแต่วันที่"></select>
+                <select id="cu-c2-${m.key}" class="field dn-sel" aria-label="ช่วงเทียบ ถึงวันที่"></select>
+              </div>
             </div>
           </div>
         </div>
@@ -2042,8 +2356,8 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
     // เดินสายปุ่มเฉพาะหน้านี้
     $('gran-'+m.key).addEventListener('click',(e)=>{
       const b=e.target.closest('button'); if(!b) return;
-      ST[m.key].gran=b.dataset.v; [...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b));
-      ST[m.key].primary=null; ST[m.key].compare=null;
+      ST[m.key].gran=b.dataset.v; [...e.currentTarget.querySelectorAll('button')].forEach(x=>x.classList.toggle('on',x===b));
+      ST[m.key].primary=null; ST[m.key].compare=null;          // เปลี่ยนมุมมอง → กลับไปที่ "ล่าสุด" เสมอ
       toggleCustomRow(m);
       if(ST[m.key].gran!=='custom') syncSelects(m);
       renderView(m);
@@ -2053,13 +2367,23 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
       $(id+'-'+m.key).addEventListener('change',(e)=>{ ST[m.key].cu[k]=e.target.value; renderView(m); });
     });
     $('prim-'+m.key).addEventListener('change',(e)=>{
-      ST[m.key].primary=+e.target.value;
-      const list=buildPeriods(ST[m.key].gran); ST[m.key].compare=autoCompare(list,ST[m.key].primary);
-      $('comp-'+m.key).value=ST[m.key].compare; renderView(m);
+      const list=buildPeriods(ST[m.key].gran);
+      ST[m.key].primary=+e.target.value; ST[m.key].compare=autoCompare(list,ST[m.key].primary);
+      syncSelects(m); renderView(m);
     });
-    $('comp-'+m.key).addEventListener('change',(e)=>{ ST[m.key].compare=+e.target.value; renderView(m); });
+    $('comp-'+m.key).addEventListener('change',(e)=>{ ST[m.key].compare=+e.target.value; syncSelects(m); renderView(m); });
+    // v53: ปุ่มเลื่อนช่วง ‹ › — ไม่ต้องเปิดรายการยาวเพื่อขยับทีละวัน/สัปดาห์/เดือน
+    [['pprev','primary',-1],['pnext','primary',1],['cprev','compare',-1],['cnext','compare',1]].forEach(([id,k,dir])=>{
+      $(id+'-'+m.key).addEventListener('click',()=>stepPeriod(m,k,dir));
+    });
+    // v53: ปุ่มลัด — ล่าสุด / ช่วงเดียวกันปีก่อน / ช่วงก่อนหน้า
+    $(m.panel).addEventListener('click',(e)=>{
+      const b=e.target.closest('.dn-chip'); if(!b || b.disabled) return;
+      if(b.dataset.pq) quickPrimary(m);
+      else if(b.dataset.cq) quickCompare(m,b.dataset.cq);
+      else if(b.dataset.cu) quickCustom(m,b.dataset.cu);
+    });
     $('exp-'+m.key).addEventListener('click',()=>exportPNG(m));
-
     syncSelects(m);
     built[m.key]=true;
   }
@@ -2082,7 +2406,8 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
     const granName={day:'รายวัน',week:'รายสัปดาห์',month:'รายเดือน',year:'รายปี',wd:'จันทร์–ศุกร์',sat:'วันเสาร์',sun:'วันอาทิตย์',hol:'วันหยุดนักขัตฤกษ์',custom:'กำหนดช่วงเอง'}[s.gran]||s.gran;
 
     $('meta-'+m.key).innerHTML=`(${granName}) <b style="color:${m.accent}">${P.label}</b> เทียบ <b style="color:${m.accent2}">${C.label}</b>`
-      + (A.n>1?` · ค่ารายชั่วโมงเป็นค่าเฉลี่ยต่อวัน (${A.n} วัน)`:``);
+      + (A.n>1?` · ค่ารายชั่วโมงเป็นค่าเฉลี่ยต่อวัน (${A.n} วัน)`:``)
+      + (DAYTYPE[s.gran]&&holWarn(ALL)?`<br><span style="color:#d97706">${holWarn(ALL)}</span>`:'');
     $('stamp-'+m.key).innerHTML=`ออกรายงาน ${new Date().toLocaleString('th-TH')}<br>หน่วย: ${m.unit} · 11:00–22:00`;
     $('lgP-'+m.key).textContent=P.label; $('lgC-'+m.key).textContent=C.label;
     $('thP-'+m.key).textContent=P.label; $('thC-'+m.key).textContent=C.label;
@@ -2117,8 +2442,9 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
    }catch(e){ console.error('renderView error:',e); if(window.showToast) showToast('เกิดข้อผิดพลาดในการแสดงผลหน้านี้','err'); }
   }
 
-  function drawChart(m,P,C,A,B){
-    if(!window.Chart){ setTimeout(()=>drawChart(m,P,C,A,B),200); return; }
+  function drawChart(m,P,C,A,B,tries){
+    /* v53: รอ Chart.js สูงสุด ~10 วินาที (50×200ms) — เดิมวนรอไม่สิ้นสุดเมื่อออฟไลน์ กิน CPU/แบตเตอรี่ */
+    if(!window.Chart){ tries=(tries||0)+1; if(tries<=50) setTimeout(()=>drawChart(m,P,C,A,B,tries),200); return; }
     const ctx=$('chart-'+m.key); if(!ctx) return;
     const grid=cvar('--grid')||'#e5e7eb', tick=cvar('--tick')||'#9ca3af';
     const rgba=(hex,a)=>{const n=parseInt(hex.slice(1),16);return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;};
@@ -2197,7 +2523,14 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
           `<span style="font-weight:800">${(A.peak-B.peak>=0?'+':'')+fmt(A.peak-B.peak)}</span>`,
           `<span style="font-weight:800">${dPeak===null?'—':(dPeak>=0?'+':'')+fmt1(dPeak)+'%'}</span>`] },
       formula:'สูตร: '+m.formula,
-      source:'แหล่งข้อมูล: ไฟล์สรุปยอดลูกค้าเข้า–ออก และรถเข้า–ออกรายวัน · ประมวลผลโดย SBK Analytics'
+      source:'แหล่งข้อมูล: ไฟล์สรุปยอดลูกค้าเข้า–ออก และรถเข้า–ออกรายวัน · ประมวลผลโดย SBK Analytics',
+      /* v53: ความหนาแน่นเป็น "ค่าระดับ" ณ ชั่วโมง — บวกข้ามชั่วโมงไม่มีความหมาย สถิติหน้า 2 จึงแสดง "ช่วงแกว่ง" แทน "ยอดรวม" */
+      statMode:'level',
+      notes:[
+        `ขอบเขตข้อมูล: ${P.label} = ${A.n} วัน · ${C.label} = ${B.n} วัน${A.n!==B.n?' (จำนวนวันไม่เท่ากัน — ยอดเข้า/ออกเทียบเป็นค่าต่อวัน)':''}`,
+        (m.key==='c' && (A.curve.some(v=>v<0)||B.curve.some(v=>v<0))) ? 'ค่าความหนาแน่นติดลบช่วงค่ำ = รถออกสะสมมากกว่ารถเข้าสะสมตั้งแต่ 01:00 (เป็นไปตามสูตร ไม่ใช่ข้อมูลผิดพลาด) · % เทียบคำนวณจากค่าสัมบูรณ์ของฐาน' : '',
+        DAYTYPE[s.gran] ? holWarn(ALL) : ''
+      ].filter(Boolean)
     });
   }
 
@@ -2236,10 +2569,11 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
       for(let i=0;i<NH;i++){ let si=0,so=0; days.forEach(r=>{ si+=+((r[m.i]||[])[i])||0; so+=+((r[m.o]||[])[i])||0; });
         R.inArr.push(isAvg?Math.round(si/nD):si); R.outArr.push(isAvg?Math.round(so/nD):so); }
     } else if(mode==='day'){
-      days.forEach(r=>{ R.labels.push(`${r.d} ${TH_MO[r.mo]}`); R.inArr.push(sumH(r,m.i)); R.outArr.push(sumH(r,m.o)); });
+      R.keys=[];
+      days.forEach(r=>{ R.labels.push(`${r.d} ${TH_MO[r.mo]}`); R.keys.push(r.d); R.inArr.push(sumH(r,m.i)); R.outArr.push(sumH(r,m.o)); });
     } else if(mode==='week'){
-      const g={}; days.forEach(r=>{const k=`${r.be}-W${String(r.wk).padStart(2,'0')}`;(g[k]=g[k]||[]).push(r);});
-      Object.keys(g).sort().forEach(k=>{const ds=g[k],f=ds[0]; R.labels.push(`W${f.wk}/${String(f.be).slice(2)}`);
+      const g={}; days.forEach(r=>{const k=`${r.wbe}-W${String(r.wk).padStart(2,'0')}`;(g[k]=g[k]||[]).push(r);});   // v53: ปีสัปดาห์ ISO
+      Object.keys(g).sort().forEach(k=>{const ds=g[k],f=ds[0]; R.labels.push(`W${f.wk}/${String(f.wbe).slice(2)}`);
         R.inArr.push(ds.reduce((s,r)=>s+sumH(r,m.i),0)); R.outArr.push(ds.reduce((s,r)=>s+sumH(r,m.o),0)); });
     } else { // month
       const g={}; days.forEach(r=>{const k=`${r.ce}-${String(r.mo).padStart(2,'0')}`;(g[k]=g[k]||[]).push(r);});
@@ -2254,6 +2588,22 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
     return R;
   }
 
+  /* v53: รายวันเทียบอีกเดือน → จับคู่ "วันที่เดียวกันของเดือน" ไม่ใช่ลำดับแถว
+     ทำไม: ถ้าเดือนใดขาดบางวัน (ไฟล์ไม่ครบ) การจับคู่ตามลำดับจะเลื่อน ทำให้ 6 พ.ค. ไปเทียบกับ 7 เม.ย.
+     วันที่ฝั่งเทียบไม่มี → null (แสดง "—") · ยอดรวมฝั่งเทียบยังเป็นยอดรวมจริงทั้งเดือน */
+  function alignIO(RP,RC){
+    if(!RC || RP.mode!=='day' || !RP.keys || !RC.keys) return RC;
+    const mi={}, mo={}; RC.keys.forEach((d,i)=>{ mi[d]=RC.inArr[i]; mo[d]=RC.outArr[i]; });
+    return Object.assign({},RC,{ inArr:RP.keys.map(d=> d in mi ? mi[d] : null), outArr:RP.keys.map(d=> d in mo ? mo[d] : null), aligned:true });
+  }
+  /* v53: % เทียบของหน้าเข้า–ออก — ยอดรวมสองช่วงที่จำนวนวันต่างกัน (เช่น 31 กับ 30 วัน) ต้องเทียบเป็นค่าต่อวัน
+     โหมดประเภทวันเป็นค่าเฉลี่ยต่อวันอยู่แล้ว จึงเทียบตรง ๆ */
+  function ioPct(A,B,k){
+    if(!A||!B) return null;
+    if(A.avg || A.nDays===B.nDays) return pct(A[k],B[k]);
+    return pct(A[k]/(A.nDays||1), B[k]/(B.nDays||1));
+  }
+  function ioRateNote(A,B){ return (A&&B&&!A.avg&&A.nDays!==B.nDays)?' · % เทียบเป็นค่าต่อวัน':''; }
   function ioAxisName(mode){ return (mode==='hour'||DAYTYPE[mode])?'เวลา':(mode==='day'?'วันที่':mode==='week'?'สัปดาห์':'เดือน'); }
   function ioScopeLabel(key){ return key==='all'?'ทุกเดือน':((ioMonths().find(x=>x.key===key)||{}).label||key); }
 
@@ -2332,7 +2682,7 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
 
   function syncIOScopes(m){
     const st=STio[m.key], selP=$('ioscopeP-'+m.key), selC=$('ioscopeC-'+m.key);
-    const months=ioMonths();
+    const months=ioMonths().slice().reverse();   // v53: เดือนล่าสุดขึ้นก่อน
     // โหมด week/month ใช้ข้อมูลทุกเดือนเป็นแกนเวลา → ปิดการเลือกช่วง (ใช้ทุกข้อมูล)
     const scoped=ioMonthScoped(st.mode);
     $('ioscope-wrap-'+m.key).style.display = scoped?'':'none';
@@ -2349,7 +2699,10 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
 
   function drawIOChart(m,RP,RC){
     const ctx=$('iocv-'+m.key); if(!ctx) return;
-    if(charts[m.key]){ charts[m.key].destroy(); }
+    /* v53: Chart.js ยังไม่โหลด (ออฟไลน์/CDN ช้า) → ข้ามกราฟ แต่ KPI/ตารางต้องแสดงต่อ
+       เดิมโยน ReferenceError ทำให้ตารางด้านล่างไม่ถูกสร้างเลย; window load จะวาดซ้ำให้เมื่อไลบรารีมา */
+    if(typeof Chart==='undefined') return;
+    if(charts[m.key]){ try{ charts[m.key].destroy(); }catch(e){} charts[m.key]=null; }
     const dark=document.documentElement.classList.contains('dark');
     const grid=dark?'rgba(255,255,255,.08)':'rgba(0,0,0,.06)', tick=dark?'rgba(255,255,255,.7)':'rgba(0,0,0,.6)';
     const type=STio[m.key].chart;
@@ -2383,17 +2736,19 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
     }
     const st=STio[m.key], RP=buildIO(m,st.scopeP);
     const hasC = ioMonthScoped(st.mode) && st.scopeC && st.scopeC!=='none';
-    const RC = hasC ? buildIO(m,st.scopeC) : null;
+    const RC = hasC ? alignIO(RP, buildIO(m,st.scopeC)) : null;
     const modeName=IO_MODENAME[st.mode]||st.mode;
     const scopeTxt = ioMonthScoped(st.mode) ? ioScopeLabel(st.scopeP) : 'ทุกข้อมูล';
-    $('iometa-'+m.key).innerHTML=`(${modeName}) · ช่วงหลัก <b>${scopeTxt}</b>${hasC?` · เทียบ <b>${ioScopeLabel(st.scopeC)}</b>`:''} · ${RP.avg?'ค่าเฉลี่ยต่อวัน':'ยอดรวม'} · ${RP.nDays} วัน`;
+    $('iometa-'+m.key).innerHTML=`(${modeName}) · ช่วงหลัก <b>${scopeTxt}</b>${hasC?` · เทียบ <b>${ioScopeLabel(st.scopeC)}</b>`:''} · ${RP.avg?'ค่าเฉลี่ยต่อวัน':'ยอดรวม'} · ${RP.nDays} วัน`
+      + (RP.nDays===0?` · <span style="color:#e11d48">⚠ ไม่มีวันที่ตรงเงื่อนไขในช่วงนี้</span>`:'')
+      + (DAYTYPE[st.mode]&&holWarn(ALL)?`<br><span style="color:#d97706">${holWarn(ALL)}</span>`:'');
     $('iochtitle-'+m.key).textContent = (RP.mode==='hour'||DAYTYPE[RP.mode])?'กราฟรายชั่วโมง (11:00–22:00)':(RP.mode==='day'?'กราฟรายวัน':RP.mode==='week'?'กราฟรายสัปดาห์':'กราฟรายเดือน');
 
     const ratio = RP.totIn>0 ? (RP.totOut/RP.totIn*100) : null;
     const box=$('iokpis-'+m.key); box.innerHTML='';
-    box.appendChild(kpi(PAL.in, `${m.name}เข้า (รวม)`, fmt(RP.totIn), hasC?`เทียบ ${fmt(RC.totIn)}`:`${m.unit} · พีค ${fmt(RP.peakIn)}`, hasC?pct(RP.totIn,RC.totIn):null));
-    box.appendChild(kpi(PAL.out,`${m.name}ออก (รวม)`, fmt(RP.totOut), hasC?`เทียบ ${fmt(RC.totOut)}`:`${m.unit} · พีค ${fmt(RP.peakOut)}`, hasC?pct(RP.totOut,RC.totOut):null));
-    box.appendChild(kpi(PAL.primary,'สุทธิ (เข้า−ออก)', (RP.net>=0?'+':'')+fmt(RP.net), hasC?`เทียบ ${(RC.net>=0?'+':'')+fmt(RC.net)}`:`${RP.net>=0?'เข้า>ออก':'ออก>เข้า'}`, hasC?pct(RP.net,RC.net):null));
+    box.appendChild(kpi(PAL.in, `${m.name}เข้า (รวม)`, fmt(RP.totIn), hasC?`เทียบ ${fmt(RC.totIn)}${ioRateNote(RP,RC)}`:`${m.unit} · พีค ${fmt(RP.peakIn)}`, hasC?ioPct(RP,RC,'totIn'):null));
+    box.appendChild(kpi(PAL.out,`${m.name}ออก (รวม)`, fmt(RP.totOut), hasC?`เทียบ ${fmt(RC.totOut)}${ioRateNote(RP,RC)}`:`${m.unit} · พีค ${fmt(RP.peakOut)}`, hasC?ioPct(RP,RC,'totOut'):null));
+    box.appendChild(kpi(PAL.primary,'สุทธิ (เข้า−ออก)', (RP.net>=0?'+':'')+fmt(RP.net), hasC?`เทียบ ${(RC.net>=0?'+':'')+fmt(RC.net)}`:`${RP.net>=0?'เข้า>ออก':'ออก>เข้า'}`, hasC?ioPct(RP,RC,'net'):null));
     box.appendChild(kpi(PAL.avg,'อัตราออก/เข้า', ratio===null?'—':fmt1(ratio)+'%', `ยอดออกเทียบยอดเข้า`, null));
 
     drawIOChart(m,RP,RC); ioLegend(m,hasC);
@@ -2437,11 +2792,11 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
     if(!ALL.length){ if(window.showToast) showToast('ยังไม่มีข้อมูล — กรุณานำเข้าไฟล์ Excel ก่อนออกรายงาน','err'); return; }
     const st=STio[m.key], RP=buildIO(m,st.scopeP);
     const hasC = ioMonthScoped(st.mode) && st.scopeC && st.scopeC!=='none';
-    const RC = hasC ? buildIO(m,st.scopeC) : null;
+    const RC = hasC ? alignIO(RP, buildIO(m,st.scopeC)) : null;
     const modeName=IO_MODENAME[st.mode]||st.mode;
     const scopeTxt = ioMonthScoped(st.mode) ? ioScopeLabel(st.scopeP) : 'ทุกข้อมูล';
     const ratio = RP.totIn>0 ? (RP.totOut/RP.totIn*100) : null;
-    const dIn = hasC?pct(RP.totIn,RC.totIn):null, dOut=hasC?pct(RP.totOut,RC.totOut):null;
+    const dIn = hasC?ioPct(RP,RC,'totIn'):null, dOut=hasC?ioPct(RP,RC,'totOut'):null;
     const analysis=[
       { dir:'info', title:'ยอดเข้า–ออกรวม (ช่วงหลัก)',
         text:`${m.name}เข้า <b>${fmt(RP.totIn)}</b> / ออก <b>${fmt(RP.totOut)}</b> ${m.unit} · สุทธิ <b>${RP.net>=0?'+':''}${fmt(RP.net)}</b> ${m.unit}` },
@@ -2456,7 +2811,8 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
     const rows = RP.labels.map((lb,i)=>{ const iv=RP.inArr[i],ov=RP.outArr[i];
       if(hasC){ const ci=RC.inArr[i]??null,co=RC.outArr[i]??null,di=ci===null?null:iv-ci,doo=co===null?null:ov-co;
         return [ lb, fmt(iv), fmt(ov), ci===null?'—':fmt(ci), co===null?'—':fmt(co),
-          `<span style="color:${(di||0)>=0?'#059669':'#e11d48'};font-weight:700">${di===null?'—':(di>=0?'+':'')+fmt(di)}</span>` ]; }
+          `<span style="color:${(di||0)>=0?'#059669':'#e11d48'};font-weight:700">${di===null?'—':(di>=0?'+':'')+fmt(di)}</span>`,
+          `<span style="color:${(doo||0)>=0?'#059669':'#e11d48'};font-weight:700">${doo===null?'—':(doo>=0?'+':'')+fmt(doo)}</span>` ]; }   // v53: เพิ่ม Δ ออก ให้ตรงกับตารางบนจอ
       const net=iv-ov,rt=iv>0?(ov/iv*100):null,col=net>=0?'#059669':'#e11d48';
       return [ lb, fmt(iv), fmt(ov), `<span style="color:${col};font-weight:700">${net>=0?'+':''}${fmt(net)}</span>`, rt===null?'—':fmt1(rt)+'%' ]; });
 
@@ -2466,18 +2822,24 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
       subtitle:`ช่วงหลัก <b>${scopeTxt}</b>${hasC?` · เปรียบเทียบกับ <b>${ioScopeLabel(st.scopeC)}</b>`:''}`,
       meta:`สร้างเมื่อ ${new Date().toLocaleString('th-TH')} · ${RP.avg?'ค่าเฉลี่ยต่อวัน':'ยอดรวม'} · ${RP.nDays} วัน`,
       kpis:[
-        {label:`${m.name}เข้า (รวม)`, value:fmt(RP.totIn), sub:hasC?`เทียบ ${fmt(RC.totIn)}`:`พีค ${fmt(RP.peakIn)}`, tone:'in', delta:dIn},
-        {label:`${m.name}ออก (รวม)`, value:fmt(RP.totOut), sub:hasC?`เทียบ ${fmt(RC.totOut)}`:`พีค ${fmt(RP.peakOut)}`, tone:'out', delta:dOut},
-        {label:'สุทธิ (เข้า−ออก)', value:(RP.net>=0?'+':'')+fmt(RP.net), sub:hasC?`เทียบ ${(RC.net>=0?'+':'')+fmt(RC.net)}`:(RP.net>=0?'เข้า>ออก':'ออก>เข้า'), tone:'primary', delta:hasC?pct(RP.net,RC.net):null},
+        {label:`${m.name}เข้า (รวม)`, value:fmt(RP.totIn), sub:hasC?`เทียบ ${fmt(RC.totIn)}${ioRateNote(RP,RC)}`:`พีค ${fmt(RP.peakIn)}`, tone:'in', delta:dIn},
+        {label:`${m.name}ออก (รวม)`, value:fmt(RP.totOut), sub:hasC?`เทียบ ${fmt(RC.totOut)}${ioRateNote(RP,RC)}`:`พีค ${fmt(RP.peakOut)}`, tone:'out', delta:dOut},
+        {label:'สุทธิ (เข้า−ออก)', value:(RP.net>=0?'+':'')+fmt(RP.net), sub:hasC?`เทียบ ${(RC.net>=0?'+':'')+fmt(RC.net)}`:(RP.net>=0?'เข้า>ออก':'ออก>เข้า'), tone:'primary', delta:hasC?ioPct(RP,RC,'net'):null},
         {label:'อัตราออก/เข้า', value:ratio===null?'—':fmt1(ratio)+'%', sub:'ออกเทียบเข้า', tone:'avg', delta:null},
       ],
       chart:{ type:(st.chart==='bar'?'bar':'line'), labels:RP.labels, a:{name:`${m.name}เข้า`,data:RP.inArr}, b:{name:`${m.name}ออก`,data:RP.outArr} },
       analysis,
-      table:{ head: hasC?[ioAxisName(RP.mode),`เข้า(หลัก)`,`ออก(หลัก)`,`เข้า(เทียบ)`,`ออก(เทียบ)`,'Δ เข้า']:[ ioAxisName(RP.mode), `${m.name}เข้า`, `${m.name}ออก`, 'สุทธิ', '% ออก/เข้า' ], rows,
-        foot: hasC?['รวม',fmt(RP.totIn),fmt(RP.totOut),fmt(RC.totIn),fmt(RC.totOut),`<span style="font-weight:800">${(RP.totIn-RC.totIn>=0?'+':'')+fmt(RP.totIn-RC.totIn)}</span>`]
+      table:{ head: hasC?[ioAxisName(RP.mode),`เข้า(หลัก)`,`ออก(หลัก)`,`เข้า(เทียบ)`,`ออก(เทียบ)`,'Δ เข้า','Δ ออก']:[ ioAxisName(RP.mode), `${m.name}เข้า`, `${m.name}ออก`, 'สุทธิ', '% ออก/เข้า' ], rows,
+        foot: hasC?['รวม',fmt(RP.totIn),fmt(RP.totOut),fmt(RC.totIn),fmt(RC.totOut),`<span style="font-weight:800">${(RP.totIn-RC.totIn>=0?'+':'')+fmt(RP.totIn-RC.totIn)}</span>`,`<span style="font-weight:800">${(RP.totOut-RC.totOut>=0?'+':'')+fmt(RP.totOut-RC.totOut)}</span>`]
                   :['รวม', fmt(RP.totIn), fmt(RP.totOut), `<span style="font-weight:800;color:${RP.net>=0?'#059669':'#e11d48'}">${RP.net>=0?'+':''}${fmt(RP.net)}</span>`, ratio===null?'—':fmt1(ratio)+'%'] },
       formula:`สูตร: ${RP.avg?'ค่าเฉลี่ยต่อวัน = ผลรวมของวันที่ตรงประเภท ÷ จำนวนวัน':'ยอดรวมของช่วงที่เลือก'} · สุทธิ = เข้า − ออก${hasC?' · Δ = ช่วงหลัก − ช่วงเทียบ':''}`,
-      source:'แหล่งข้อมูล: ไฟล์สรุปยอดลูกค้าเข้า–ออก และรถเข้า–ออกรายวัน · ประมวลผลโดย SBK Analytics'
+      source:'แหล่งข้อมูล: ไฟล์สรุปยอดลูกค้าเข้า–ออก และรถเข้า–ออกรายวัน · ประมวลผลโดย SBK Analytics',
+      notes:[
+        `ขอบเขตข้อมูล: ช่วงหลัก ${RP.nDays} วัน${hasC?` · ช่วงเทียบ ${RC.nDays} วัน`:''} · ช่วงเวลา 11:00–22:00 น.`,
+        (hasC && RC.aligned) ? 'รายวัน: จับคู่ตามวันที่ของเดือน — วันที่ฝั่งเทียบไม่มีข้อมูลแสดงเป็น "—"' : '',
+        (hasC && RP.nDays!==RC.nDays && !RP.avg) ? 'จำนวนวันสองช่วงไม่เท่ากัน — ยอดรวมจึงเทียบกันโดยตรงไม่ได้ ควรพิจารณาค่าเฉลี่ยต่อวันประกอบ' : '',
+        DAYTYPE[st.mode] ? holWarn(ALL) : ''
+      ].filter(Boolean)
     });
   }
 
@@ -2532,7 +2894,10 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
     if(view==='people-io') renderIOView(MIO.pio);
     if(view==='cars-io')   renderIOView(MIO.cio);
     // ปุ่มส่งออกบน hero สื่อความหมายตามหน้าที่กำลังดู
-    const be=$('btnExport'); if(be) be.textContent = view==='gate' ? '📄 ออกรายงาน' : '📄 ออกรายงานหน้านี้';
+    /* v53: เปลี่ยนเฉพาะข้อความใน .hb-tx — เดิมเขียนทับ textContent ทั้งปุ่ม ทำให้โครงไอคอน/ข้อความหาย
+       บนมือถือ (ที่แสดงแค่ไอคอน) ข้อความยาวจึงล้นปุ่มเป็น 3 บรรทัด */
+    const be=$('btnExport'); if(be){ const tx=be.querySelector('.hb-tx'), lbl=view==='gate' ? 'ออกรายงาน' : 'ออกรายงานหน้านี้';
+      if(tx) tx.textContent=lbl; else be.textContent='📄 '+lbl; be.setAttribute('aria-label',lbl); }
     closeDrawer();
     window.scrollTo({top:0,behavior:'smooth'});
    }catch(e){ console.error('show() error:',e); if(window.showToast) showToast('เกิดข้อผิดพลาดในการเปลี่ยนหน้า ลองรีเฟรช','err'); }
@@ -2560,6 +2925,9 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
         if(current==='people-io'&&builtIO.pio) renderIOView(MIO.pio); if(current==='cars-io'&&builtIO.cio) renderIOView(MIO.cio); })
       .observe(document.documentElement,{attributes:true,attributeFilter:['class']});
   });
+  // v53: Chart.js มาถึงช้ากว่าหน้า → วาดกราฟของหน้าที่เปิดอยู่ใหม่ (หน้าเข้า–ออกไม่มีตัววนรอของตัวเอง)
+  window.addEventListener('load',()=>{ if(typeof Chart==='undefined') return;
+    try{ if(current==='people-io'&&builtIO.pio) renderIOView(MIO.pio); if(current==='cars-io'&&builtIO.cio) renderIOView(MIO.cio); }catch(e){ console.error(e); } });
 })();
 </script>
 
@@ -2689,6 +3057,8 @@ window.addEventListener('load',()=>{ if(typeof Chart!=='undefined'){ try{ render
   /* ตรวจทุก 1 วินาที — เบาพอที่จะไม่กินแบตเตอรี่ และแม่นพอสำหรับนับถอยหลัง */
   tick = setInterval(function(){
     if(locked) return;
+    /* v53: ไม่กลับหน้าแรกระหว่างนำเข้าไฟล์/ซิงก์ Drive — กันการปิดหน้าจอกลางงานที่กำลังประมวลผล */
+    try{ if((typeof __importBusy!=='undefined' && __importBusy) || (window.SBKDrive && SBKDrive.busy && SBKDrive.busy())){ markActive(); return; } }catch(e){}
     const idle = Date.now() - lastAct;
     if(idle >= IDLE_MS)           lock();
     else if(idle >= IDLE_MS - WARN_MS) showWarn(Math.ceil((IDLE_MS - idle)/1000));
@@ -2789,7 +3159,7 @@ header.hero > div{
 @media (max-width:479.98px){
   /* จอเล็กมาก: ปุ่มเหลือไอคอน + ข้อความสั้น เพื่อไม่ให้ล้นบรรทัด */
   #btnClear{ font-size:0; padding:.55rem .7rem; }
-  #btnClear::after{ content:"🗑"; font-size:1rem; }
+  /* v53: ลบ ::after "🗑" — ปุ่มมีไอคอน .hb-ic อยู่แล้ว จอเล็กเลยเห็นถังขยะซ้ำสองอัน */
   #uploadLabel{ font-size:0; }
   #uploadLabel::after{ content:"นำเข้า"; font-size:.82rem; }
 }
@@ -3109,7 +3479,7 @@ button, select, label, a, .navbtn, .seg button{ touch-action:manipulation; }
   /* ---------- JSONP ----------
      ทำไมไม่ใช้ fetch: Apps Script ตอบกลับด้วย HTTP redirect ไป googleusercontent.com
      ซึ่งทำให้ preflight ของ CORS ล้มเหลวเมื่อหน้าเว็บเปิดจาก file://
-     การโหลดผ่าน <script> ไม่ติดข้อจำกัดนี้ */
+     การโหลดผ่านแท็ก script ไม่ติดข้อจำกัดนี้ */
   var seq = 0;
   function jsonp(params, timeoutMs){
     return new Promise(function(resolve, reject){
@@ -3123,9 +3493,12 @@ button, select, label, a, .navbtn, .seg button{ touch-action:manipulation; }
         cleanup(); reject(new Error('หมดเวลารอการตอบกลับ — ตรวจสอบที่อยู่ Web App และการเชื่อมต่อ'));
       }, timeoutMs || 45000);
 
+      /* v53: ไม่ลบฟังก์ชัน callback ทันที — ถ้า Apps Script ตอบมาหลังหมดเวลา สคริปต์จะเรียกฟังก์ชันที่ไม่มีอยู่
+         แล้วเกิด ReferenceError ขึ้นแถบแดงทั้งที่ไม่มีอะไรเสีย → เปลี่ยนเป็นฟังก์ชันว่างไว้ 2 นาทีค่อยลบ */
       function cleanup(){
         clearTimeout(timer);
-        try{ delete window[cb]; }catch(e){ window[cb] = undefined; }
+        window[cb] = function(){};
+        setTimeout(function(){ try{ delete window[cb]; }catch(e){ window[cb] = undefined; } }, 120000);
         if(sc.parentNode) sc.parentNode.removeChild(sc);
       }
       window[cb] = function(data){ cleanup(); resolve(data); };
@@ -3136,6 +3509,23 @@ button, select, label, a, .navbtn, .seg button{ touch-action:manipulation; }
       document.head.appendChild(sc);
     });
   }
+
+  /* v53: ลองใหม่อัตโนมัติสูงสุด 3 ครั้ง (หน่วง 1.5s, 3s) เฉพาะปัญหาเครือข่าย/หมดเวลา
+     ทำไม: Apps Script ตอบช้า/สะดุดเป็นครั้งคราว (cold start, โควตาต่อวินาที) ครั้งเดียวไม่ควรทำให้ทั้งรอบล้มเหลว
+     ไม่ลองใหม่เมื่อเซิร์ฟเวอร์ตอบปฏิเสธชัดเจน (ok:false) เช่น รหัสลับผิด */
+  function jsonpRetry(params, timeoutMs, tries){
+    tries = tries || 3;
+    var n = 0;
+    function go(){
+      n++;
+      return jsonp(params, timeoutMs).catch(function(err){
+        if(n >= tries || !navigator.onLine) throw err;
+        return new Promise(function(r){ setTimeout(r, 1500 * n); }).then(go);
+      });
+    }
+    return go();
+  }
+  var MIN_BACKEND = '2.1';   // v53: Code.gs ที่คู่กับไฟล์นี้
 
   /* ---------- บันทึกผลลงกล่องข้อความในหน้าตั้งค่า ---------- */
   function log(msg, cls){
@@ -3151,12 +3541,16 @@ button, select, label, a, .navbtn, .seg button{ touch-action:manipulation; }
      ใช้ parseWorkbookDaily / SBKDensityIngest / finalizeImport ตัวเดียวกับการอัปโหลดเอง
      เพื่อให้ผลลัพธ์ตรงกัน 100% ไม่ว่าจะนำเข้าด้วยวิธีไหน */
   function ingest(list){
-    var daysAdded = 0, errs = 0, densRecs = [];
+    var daysAdded = 0, errs = 0, densRecs = [], done = {};
+    /* v53: เรียงจากไฟล์ที่แก้ไขเก่าสุด → ใหม่สุด ถ้าสองไฟล์มีวันเดียวกัน ข้อมูลจากไฟล์ล่าสุดจะเป็นตัวที่ใช้
+       (เดิมลำดับตามชื่อไฟล์ ทำให้ไฟล์เก่าอาจทับไฟล์ที่แก้ไขใหม่กว่า) */
+    list = list.slice().sort(function(a,b){ return (a.mtime||0) - (b.mtime||0); });
     list.forEach(function(item){
       try{
         var wb   = XLSX.read(item.b64, { type:'base64' });
         var recs = parseWorkbookDaily(wb);
-        if(!recs.length){ log('· ' + item.name + ' — ไม่พบชีตรายวัน', 'lg-sk'); return; }
+        if(!recs.length){ log('· ' + item.name + ' — ไม่พบชีตรายวัน (ชื่อชีตต้องเป็นวันที่ เช่น "1 พ.ค. 69")', 'lg-sk');
+          done[item.id] = item.mtime; return; }   // v53: จำไว้ด้วย ไม่ต้องดาวน์โหลดซ้ำทุกรอบ
         recs.forEach(function(rec){
           GDAILY[rec.date] = rec.gates; daysAdded++;
           Object.keys(rec.meta).forEach(function(id){
@@ -3165,7 +3559,7 @@ button, select, label, a, .navbtn, .seg button{ touch-action:manipulation; }
           if(rec.dens) densRecs.push(Object.assign({ date:rec.date }, rec.dens));
         });
         log('✓ ' + item.name + ' [' + (item.kind || 'xlsx') + '] — ' + recs.length + ' วัน', 'lg-ok');
-        cfg.synced[item.id] = item.mtime;      // จำไว้ว่าไฟล์รุ่นนี้นำเข้าแล้ว
+        done[item.id] = item.mtime;            // จำไว้ว่าไฟล์รุ่นนี้นำเข้าแล้ว (บันทึกจริงหลังเก็บข้อมูลลงเครื่องสำเร็จ)
       }catch(err){
         errs++; console.error(err);
         log('✕ ' + item.name + ' — อ่านไฟล์ไม่สำเร็จ', 'lg-er');
@@ -3176,7 +3570,13 @@ button, select, label, a, .navbtn, .seg button{ touch-action:manipulation; }
       if(window.SBKDensityIngest && densRecs.length){
         try{ window.SBKDensityIngest(densRecs); }catch(e){ console.error(e); }
       }
-      finalizeImport(daysAdded, errs);
+      var stored = finalizeImport(daysAdded, errs);
+      /* v53: จำไฟล์ที่ซิงก์แล้วเฉพาะเมื่อข้อมูลถูกเก็บลงเครื่องสำเร็จ
+         ถ้าพื้นที่เต็ม → ไม่จำ เพื่อให้เปิดครั้งหน้าดึงไฟล์กลับมาได้ (ไม่หายถาวร) */
+      if(stored !== false) Object.keys(done).forEach(function(id){ cfg.synced[id] = done[id]; });
+      else log('⚠ บันทึกข้อมูลลงเครื่องไม่สำเร็จ (พื้นที่เต็ม) — รอบหน้าจะดึงไฟล์เหล่านี้ใหม่', 'lg-er');
+    }else{
+      Object.keys(done).forEach(function(id){ cfg.synced[id] = done[id]; });
     }
     return { daysAdded: daysAdded, errs: errs };
   }
@@ -3195,6 +3595,14 @@ button, select, label, a, .navbtn, .seg button{ touch-action:manipulation; }
     if(typeof __importBusy !== 'undefined' && __importBusy){
       toast('กำลังนำเข้าไฟล์ชุดก่อนหน้า กรุณารอสักครู่','err'); return Promise.resolve();
     }
+    if(!navigator.onLine){   // v53: ออฟไลน์ → ไม่ยิงคำขอให้รอหมดเวลา 45 วินาทีเปล่า ๆ
+      if(!quiet) toast('ไม่มีอินเทอร์เน็ต — ใช้ข้อมูลที่บันทึกไว้ในเครื่องไปก่อน แล้วซิงก์ใหม่เมื่อออนไลน์','err');
+      return Promise.resolve();
+    }
+    /* v53: ในเครื่องไม่มีข้อมูลเลย (เพิ่งล้าง/เบราว์เซอร์ลบพื้นที่เก็บ) แต่ยังจำว่าซิงก์ไฟล์แล้ว
+       → ดึงใหม่ทั้งหมด ไม่งั้นระบบจะตอบ "เป็นปัจจุบันแล้ว" ทั้งที่แดชบอร์ดว่าง */
+    try{ if(mode !== 'all' && typeof allDates === 'function' && !allDates().length && Object.keys(cfg.synced).length){
+      cfg.synced = {}; mode = 'all'; } }catch(e){}
 
     busy = true;
     var btn = $('btnDrive'), original = btn ? btn.innerHTML : '';
@@ -3205,11 +3613,12 @@ button, select, label, a, .navbtn, .seg button{ touch-action:manipulation; }
     setBtn('กำลังอ่านรายชื่อ...');
     if(!quiet) log('— เริ่มซิงก์ ' + new Date().toLocaleTimeString('th-TH') + ' —');
 
-    return jsonp({ action:'list' })
+    return jsonpRetry({ action:'list' }, 60000)
       .then(function(res){
         if(!res || !res.ok) throw new Error((res && res.error) || 'อ่านรายชื่อไฟล์ไม่สำเร็จ');
 
-        var all  = res.files || [];
+        var all  = (Array.isArray(res.files) ? res.files : []).filter(function(f){ return f && f.id; });
+        all.forEach(function(f){ f.name = String(f.name || f.id); });
         var todo = all.filter(function(f){
           if(f.skip){ log('· ' + f.name + ' — ' + f.skip, 'lg-sk'); return false; }
           if(mode === 'all') return true;
@@ -3252,9 +3661,9 @@ button, select, label, a, .navbtn, .seg button{ touch-action:manipulation; }
           if(i >= todo.length) return Promise.resolve();
           var f = todo[i++];
           setBtn(i + '/' + todo.length + ' ' + f.name.slice(0, 16));
-          return jsonp({ action:'file', id:f.id })
+          return jsonpRetry(f.via ? { action:'file', id:f.id, via:f.via } : { action:'file', id:f.id }, 90000)   // v53: ไฟล์ใหญ่/แปลง Google Sheets ใช้เวลานาน → 90 วินาที + ลองใหม่
             .then(function(r){
-              if(r && r.ok) got.push({ id:f.id, name:f.name, kind:r.kind || f.kind, mtime:r.mtime, b64:r.b64 });
+              if(r && r.ok && typeof r.b64 === 'string' && r.b64.length) got.push({ id:f.id, name:f.name, kind:r.kind || f.kind, mtime:(r.mtime != null ? r.mtime : f.mtime), b64:r.b64 });
               else log('✕ ' + f.name + ' — ' + ((r && r.error) || 'ดึงไฟล์ไม่สำเร็จ'), 'lg-er');
             })
             .catch(function(err){ log('✕ ' + f.name + ' — ' + err.message, 'lg-er'); })
@@ -3278,7 +3687,7 @@ button, select, label, a, .navbtn, .seg button{ touch-action:manipulation; }
            เดิมทำให้ผู้ใช้ที่ออฟไลน์หรือยังไม่ตั้ง TOKEN เจอกล่องบังทุกครั้งที่เปิดโปรแกรม
            จนใช้ปุ่มนำเข้าไฟล์เองไม่ได้ — ตอนนี้แจ้งเป็นข้อความพร้อมปุ่มลัดไปตั้งค่าแทน */
         if(quiet){
-          toast('ซิงก์ Drive อัตโนมัติไม่สำเร็จ — กดค้างที่ปุ่ม ☁️ ซิงก์ Drive เพื่อตั้งค่า','err');
+          toast('ซิงก์ Drive อัตโนมัติไม่สำเร็จ: ' + String(err.message||err).slice(0,80) + ' — กดค้างที่ปุ่ม ☁️ เพื่อตั้งค่า','err');
         }else{
           toast(err.message, 'err');
           if(/รหัสลับ|Web App|หมดเวลา/.test(err.message)) openModal();
@@ -3391,6 +3800,7 @@ button, select, label, a, .navbtn, .seg button{ touch-action:manipulation; }
             var ver = r.version || '1.0';
             log('✓ เชื่อมต่อสำเร็จ · โฟลเดอร์: ' + r.folder + ' · Apps Script v' + ver, 'lg-ok');
             if(ver === '1.0') log('  ⚠ ยังเป็น Code.gs v1.0 ซึ่งอ่านไฟล์ Google Sheets ไม่ได้ — แนะนำอัปเดตเป็น v2.0', 'lg-er');
+            else if(parseFloat(ver) < parseFloat(MIN_BACKEND)) log('  ⚠ Code.gs v' + ver + ' เก่ากว่าที่ไฟล์นี้แนะนำ (v' + MIN_BACKEND + ') — วาง Code ใหม่แล้ว Deploy → New version', 'lg-er');
             toast('เชื่อมต่อสำเร็จ — โฟลเดอร์ ' + r.folder,'ok');
           }
           else { log('✕ ' + ((r && r.error) || 'ไม่ทราบสาเหตุ'), 'lg-er'); toast((r && r.error) || 'เชื่อมต่อไม่สำเร็จ','err'); }
@@ -3456,7 +3866,8 @@ button, select, label, a, .navbtn, .seg button{ touch-action:manipulation; }
     sync: sync,
     open: openModal,
     config: function(o){ cfg = Object.assign(cfg, o||{}); save(); paintStatus(); return cfg; },
-    forget: function(){ cfg.synced = {}; save(); paintStatus(); toast('ล้างประวัติการซิงก์แล้ว','ok'); }
+    forget: function(silent){ cfg.synced = {}; save(); paintStatus(); if(!silent) toast('ล้างประวัติการซิงก์แล้ว','ok'); },
+    busy: function(){ return busy; }
   };
 })();
 </script>
@@ -3772,6 +4183,199 @@ body.sp-enter > *:not(#splash):not(script):not(style):not(#idleWarn){ animation:
   .sbk-pgfoot{ margin-top:auto; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .sbk-logo, .brand-img{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .sbk-sign{ padding-top:16px; }
+}
+/* v53 · กระชับรายงานตอนพิมพ์ให้ได้ 3 หน้า A4 พอดี
+   ปัญหาเดิม (วัดจริงตอนพิมพ์): หน้า 1 สูง 210 มม. / หน้า 3 สูง ~215 มม. เกินพื้นที่พิมพ์ 194 มม.
+   → บทวิเคราะห์หล่นไปหน้า 2 และท้ายรายงานล้นเป็นหน้า 4–5 (ได้ 4–5 แผ่นแทน 3)
+   วิธีแก้: ลดระยะขอบ/ขนาดตัวอักษรเฉพาะตอนพิมพ์ (หน้าจอไม่เปลี่ยน) — ตัวเลขและเนื้อหาครบเหมือนเดิม */
+@media print{
+  .sbk-band{ padding:14px 22px !important; }
+  .sbk-band h1{ font-size:1.42rem !important; margin-top:5px !important; }
+  .sbk-bandtop{ padding-bottom:8px !important; margin-bottom:8px !important; }
+  .sbk-sec{ padding:9px 22px !important; }
+  .sbk-h{ margin-bottom:8px !important; font-size:.98rem !important; }
+  .sbk-kgrid{ gap:10px !important; }
+  .sbk-k{ padding:11px 13px !important; }
+  .sbk-k .v{ font-size:1.7rem !important; }
+  .sbk-k .s{ margin-top:5px !important; }
+  .sbk-ins{ gap:7px !important; }
+  .sbk-ic{ padding:8px 10px !important; gap:9px !important; }
+  .sbk-ic .dot{ width:24px !important; height:24px !important; flex:0 0 24px !important; border-radius:7px !important; font-size:.72rem; }
+  .sbk-ic .b{ font-size:.8rem !important; line-height:1.38 !important; margin-top:1px !important; }
+  .sbk-ic .t{ font-size:.66rem !important; }
+  .sbk-table th,.sbk-table td{ padding:.22rem .5rem !important; }
+  .sbk-sign{ padding-top:8px !important; gap:18px !important; }
+  .sbk-sg-line{ margin-bottom:4px !important; }
+  .sbk-sg-name{ margin-top:2px !important; }
+  .sbk-sg-date{ margin-top:4px !important; }
+  .sbk-foot{ padding:7px 22px !important; font-size:.66rem !important; line-height:1.45 !important; }
+  .sbk-notes{ margin-top:4px; padding-top:4px; }
+  .sbk-pgfoot{ padding-top:5px !important; padding-bottom:5px !important; }
+  /* ตารางยาว (รายวัน 28–31 แถว) — บีบแถวให้จบในหน้า 3 */
+  .sbk-dense{ font-size:.6rem !important; }
+  .sbk-dense th,.sbk-dense td{ padding:.06rem .45rem !important; line-height:1.22 !important; }
+}
+
+/* ═══════ 7.5) v53 · แผงเลือกช่วง "เปรียบเทียบแยกหมวด" — ช่วงหลักโทนคราม · ช่วงเทียบโทนอำพัน (ตรงกับสีเส้นกราฟ) ═══════ */
+.dn-ctl{ position:relative; overflow:hidden; }
+.dn-ctl::before{ content:""; position:absolute; inset:0 0 auto 0; height:4px;
+  background:linear-gradient(90deg,#4f46e5,var(--dn-acc,#6366f1) 45%,#f59e0b 75%,#cf9f2b); }
+.dn-ico{ width:46px; height:46px; flex:0 0 46px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:1.5rem;
+  background:linear-gradient(135deg,rgba(99,102,241,.16),rgba(245,158,11,.16)); border:1px solid var(--border); }
+.dn-lbl{ display:block; font-size:.72rem; font-weight:700; letter-spacing:.05em; color:var(--text-soft); margin-bottom:6px; }
+.dn-exp{ font-size:.875rem; font-weight:700; padding:.65rem 1.1rem; border-radius:.9rem; min-height:44px; color:#33260a;
+  background:linear-gradient(135deg,#f6d27a,#cf9f2b); box-shadow:0 4px 14px -4px rgba(207,159,43,.6), inset 0 1px 0 rgba(255,255,255,.45);
+  transition:transform .15s, box-shadow .15s; }
+.dn-exp:hover{ transform:translateY(-1px); box-shadow:0 8px 20px -6px rgba(207,159,43,.7), inset 0 1px 0 rgba(255,255,255,.45); }
+.dn-exp:active{ transform:translateY(0); }
+.dn-seg{ width:100%; }
+.dn-mt{ margin-top:1rem; }
+.dn-grid{ display:grid; grid-template-columns:1fr; gap:.75rem; }
+@media(min-width:640px){ .dn-grid{ gap:1rem; } }
+@media(min-width:1024px){ .dn-grid{ grid-template-columns:1fr 1fr; } }
+.dn-seg button{ min-height:38px; }
+.dn-segsep{ width:1px; align-self:stretch; margin:4px 3px; background:var(--border); flex:0 0 1px; }
+
+.dn-side{ --c:#4f46e5; --c2:#6366f1; --tint:rgba(99,102,241,.07); --bd:rgba(99,102,241,.28);
+  border:1.5px solid var(--bd); background:linear-gradient(160deg,var(--tint),transparent 70%); border-radius:1.1rem; padding:12px 14px; min-width:0; }
+.dn-c{ --c:#d97706; --c2:#f59e0b; --tint:rgba(245,158,11,.08); --bd:rgba(245,158,11,.34); }
+.dn-side-h{ display:flex; align-items:center; gap:7px; font-size:.8rem; font-weight:800; color:var(--c); margin-bottom:8px; flex-wrap:wrap; }
+.dn-dot{ width:10px; height:10px; border-radius:50%; background:var(--c2); box-shadow:0 0 0 3px var(--tint),0 0 0 4px var(--bd); flex:0 0 10px; }
+.dn-en{ font-weight:600; font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; color:var(--text-faint); }
+.dn-days{ margin-left:auto; font-size:.7rem; font-weight:700; padding:2px 9px; border-radius:999px; color:var(--c); background:var(--tint); border:1px solid var(--bd); }
+.dn-days:empty{ display:none; }
+.dn-row{ display:flex; align-items:stretch; gap:6px; min-width:0; }
+.dn-sel{ flex:1 1 auto; min-width:0; width:100%; font-weight:600; padding:.6rem 2.2rem .6rem .8rem; min-height:44px; cursor:pointer;
+  -webkit-appearance:none; appearance:none; border-color:var(--bd) !important;
+  background-image:linear-gradient(45deg,transparent 50%,var(--c) 50%),linear-gradient(135deg,var(--c) 50%,transparent 50%);
+  background-position:calc(100% - 17px) 52%, calc(100% - 12px) 52%; background-size:5px 5px,5px 5px; background-repeat:no-repeat; }
+.dn-sel:focus{ border-color:var(--c) !important; box-shadow:0 0 0 3px var(--tint),0 0 0 1px var(--c) !important; }
+.dn-sel optgroup{ font-weight:800; color:var(--c); }
+.dn-sel option{ font-weight:500; color:var(--text); background:var(--surface); }
+.dn-step{ flex:0 0 44px; min-height:44px; border-radius:.85rem; font-size:1.35rem; font-weight:800; line-height:1; color:var(--c);
+  background:var(--surface-2); border:1.5px solid var(--bd); transition:background .15s, color .15s, transform .1s; }
+.dn-step:hover:not(:disabled){ background:var(--c2); color:#fff; }
+.dn-step:active:not(:disabled){ transform:scale(.94); }
+.dn-step:disabled{ opacity:.35; cursor:not-allowed; }
+.dn-chips{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:9px; }
+.dn-chip{ font-size:.74rem; font-weight:700; padding:.38rem .75rem; border-radius:999px; min-height:32px;
+  color:var(--c,#a87b1d); background:var(--surface); border:1px solid var(--bd,var(--border)); transition:all .15s; }
+.dn-chip:hover:not(:disabled){ background:var(--c2,#cf9f2b); color:#fff; border-color:transparent; }
+.dn-chip:disabled{ opacity:.4; cursor:not-allowed; }
+#cu-row-p > .dn-chips .dn-chip, #cu-row-c > .dn-chips .dn-chip{ --c:#a87b1d; --c2:#cf9f2b; --bd:rgba(207,159,43,.45); }
+.dn-rel{ font-size:.72rem; font-weight:700; color:#059669; }
+.dn-rel.warn{ color:#e11d48; }
+html.dark .dn-rel{ color:#34d399; } html.dark .dn-rel.warn{ color:#fb7185; }
+html.dark .dn-side{ --tint:rgba(129,140,248,.10); --bd:rgba(129,140,248,.32); --c:#a5b4fc; }
+html.dark .dn-c{ --tint:rgba(251,191,36,.09); --bd:rgba(251,191,36,.32); --c:#fcd34d; }
+@media(max-width:640px){
+  .dn-side{ padding:11px 11px; }
+  .dn-exp{ width:100%; }
+  .dn-segsep{ display:none; }
+}
+
+/* ═══════ 7.6) v54 · แผงเลือกช่วงหน้า "แยกยอดลูกค้ารายประตู" ═══════ */
+.gt-top{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:.6rem 1rem; }
+.gt-grid{ margin-top:.7rem; }
+.gt-pick{ flex:1 1 auto; min-width:0; }
+.gt-pick .dn-sel{ height:auto !important; }
+.ctl-panel .dn-side{ --c:#4f46e5; }
+.ctl-panel .gt-cu{ display:none; }
+.ctl-panel.gt-custom .gt-cu{ display:inline-flex; }
+.ctl-panel.gt-custom .gt-nocu, .ctl-panel.gt-custom .gt-step, .ctl-panel.gt-custom #gtRel{ display:none; }
+.ctl-panel .dn-c{ --c:#d97706; }
+html.dark .ctl-panel .dn-side{ --c:#a5b4fc; } html.dark .ctl-panel .dn-c{ --c:#fcd34d; }
+.ctl-panel .gt-cu.dn-chip{ --c:#a87b1d; --c2:#cf9f2b; --bd:rgba(207,159,43,.45); }
+/* แถวตัวกรอง: ช่องเวลาไม่ตัดคำ "น." · ความสูงเท่ากันทุกช่อง · ขอบอ่อนโทนทอง */
+.ctl-hrpair .ctl-fd{ width:7.6rem !important; }
+.ctl-row2 .ctl-fd{ height:40px; border-radius:.8rem; }
+.ctl-row2 .ctl-toggle{ height:40px; border:1px solid var(--border); }
+.ctl-row2 .ctl-toggle button{ min-width:4.4rem; }
+.ctl-row2 .field:hover{ border-color:#cf9f2b; }
+@media (max-width:639.98px){ .ctl-hrpair .ctl-fd{ width:auto !important; flex:1; } }
+
+/* ═══════ 7.7) v55 · แผงควบคุมหน้ารายประตูแบบกระชับ (.gtc) ═══════
+   เป้าหมาย: ลดความสูงแผงจาก ~370px เหลือ ~130px บนจอคอม → การ์ดสรุปยอด + กราฟขึ้นมาอยู่ในจอแรก
+   หลักการ: ตัดป้ายหัวช่องทั้งหมด (ใช้ไอคอน + tooltip) · ช่วงหลัก/เทียบเป็นแถบบรรทัดเดียว · ทุกช่องสูง 38px */
+.gtc.ctl-panel{ padding:.7rem .85rem .75rem; }
+@media (min-width:640px){ .gtc.ctl-panel{ padding:.75rem 1rem .8rem; } }
+.gtc-r1{ display:flex; flex-wrap:wrap; align-items:center; gap:.55rem .7rem; }
+.gtc-seg.seg{ padding:3px; border-radius:.85rem; flex:0 0 auto; width:auto; }
+.gtc-seg.seg button{ font-size:.78rem; padding:.36rem .72rem; min-height:32px; border-radius:.62rem; }
+.gtc-filters.ctl-row2{ display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; flex:1 1 30rem; min-width:0;
+  margin:0 !important; padding:0 !important; border:0 !important; justify-content:flex-end; }
+/* กล่องตัวกรองแบบ "ไอคอน + ช่อง" ไร้ขอบซ้อน */
+.gtc-f{ display:flex; align-items:center; gap:.3rem; height:38px; padding:0 .55rem; border-radius:.75rem;
+  background:var(--surface-2); border:1.5px solid var(--border-2); color:var(--text); transition:border-color .15s, box-shadow .15s; min-width:0; }
+.gtc-f:hover{ border-color:#cf9f2b; }
+.gtc-f:focus-within{ border-color:#cf9f2b; box-shadow:0 0 0 3px rgba(207,159,43,.22); }
+.gtc-i{ font-size:.95rem; line-height:1; flex:0 0 auto; opacity:.9; }
+.gtc-in{ background:transparent; border:0; outline:none; color:var(--text); font-size:.8rem; font-weight:600; height:100%; cursor:pointer; min-width:0; padding:0 .1rem; }
+.gtc-in option{ background:var(--surface); color:var(--text); }
+.gtc-dash{ color:var(--text-faint); font-weight:700; }
+.gtc-hr .gtc-in{ width:5.4rem; }
+.gtc-gate{ flex:1 1 13rem; min-width:11rem; max-width:20rem; }
+.gtc-btn{ width:100%; justify-content:flex-start; cursor:pointer; font-size:.8rem; font-weight:600; }
+.gtc-btn .gtc-tx{ flex:1; min-width:0; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.gtc-cust{ flex:0 1 auto; }
+.gtc-cust .gtc-in{ width:8.6rem; }
+.gtc-tg.ctl-toggle{ height:38px !important; border:1px solid var(--border); flex:0 0 auto; }
+.gtc-tg.ctl-toggle button{ min-width:3.9rem; font-size:.78rem; padding:0 .7rem; }
+
+.gtc-r2{ display:grid; grid-template-columns:1fr; gap:.5rem; margin-top:.6rem; }
+@media (min-width:1024px){ .gtc-r2{ grid-template-columns:1fr 1fr; gap:.65rem; } }
+.gtc-strip.dn-side{ display:flex; align-items:center; gap:.4rem; padding:.4rem .5rem; border-radius:.95rem; min-width:0; flex-wrap:wrap; }
+/* ‹ ช่องเลือก › อยู่ด้วยกันเสมอ · ปุ่มลัดล้นได้ลงบรรทัดถัดไปภายในแถบเดียวกัน (ไม่บีบช่องเลือกจนอ่านไม่ออก) */
+.gtc-pickrow{ display:flex; align-items:center; gap:.35rem; flex:1 1 15rem; min-width:13rem; }
+.ctl-panel.gt-custom .gtc-pickrow{ flex-basis:22rem; min-width:18rem; }
+/* ป้ายจำนวนวันซ้ำกับข้อความในรายการ (เช่น "· 31 วัน") → แสดงเฉพาะโหมดกำหนดช่วงเอง */
+.ctl-panel:not(.gt-custom) .gtc-strip .dn-days{ display:none; }
+.gtc-tag{ display:inline-flex; align-items:center; gap:.38rem; font-size:.74rem; font-weight:800; color:var(--c); white-space:nowrap; flex:0 0 auto; padding:0 .15rem; }
+.gtc-strip .dn-dot{ width:8px; height:8px; flex-basis:8px; }
+.gtc-strip .dn-step{ flex:0 0 34px; min-height:34px; height:34px; font-size:1.15rem; border-radius:.7rem; }
+.gtc-strip .gt-pick{ flex:1 1 auto; min-width:0; }
+.gtc-strip .dn-sel{ min-height:34px !important; height:34px !important; padding:.2rem 2rem .2rem .65rem !important; font-size:.82rem !important; border-radius:.7rem !important; }
+.gtc-strip .gt-pick .grid{ gap:.35rem; }
+.gtc-strip .dn-days{ margin-left:0; flex:0 0 auto; white-space:nowrap; }
+.gtc-chip.dn-chip{ font-size:.7rem; padding:.22rem .6rem; min-height:28px; white-space:nowrap; flex:0 0 auto; }
+.gtc-chip.dn-chip.on{ background:var(--c2); color:#fff; border-color:transparent; box-shadow:0 2px 8px -2px var(--bd); }
+.gtc-cu{ gap:.3rem; flex-wrap:nowrap; }
+.ctl-panel.gt-custom .gtc-cu{ display:inline-flex; }
+.gtc-strip.gtc-warn{ border-color:#e11d48 !important; box-shadow:0 0 0 3px rgba(225,29,72,.12); }
+.gtc-sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.gtc-note{ margin-top:.45rem; font-size:.72rem; color:var(--text-soft); padding:.3rem .6rem; border-radius:.6rem;
+  background:rgba(207,159,43,.08); border:1px dashed rgba(207,159,43,.35); }
+.gtc-note[hidden]{ display:none; }
+.gt-rhead{ padding:.7rem 1rem; }
+@media (min-width:640px){ .gt-rhead{ padding:.75rem 1.25rem; } }
+.gt-rhead-t{ font-size:1.05rem; line-height:1.3; }
+.gt-rhead #reportMeta{ font-size:.8rem; }
+/* จอคอมขนาดกลาง (1024–1535px): ตัวกรองลงแถวของตัวเอง เรียงเต็มความกว้าง · ปุ่มลัดเหลือไอคอน (มี tooltip) */
+@media (min-width:1024px) and (max-width:1535.98px){
+  .gtc-filters.ctl-row2{ flex:1 1 100%; justify-content:flex-start; }
+  .gtc-gate{ flex:1 1 14rem; max-width:none; }
+  .gtc-chip .gtc-ct{ display:none; }
+  .gtc-chip.dn-chip{ min-width:30px; padding:.22rem .5rem; font-size:.85rem; }
+  .gtc-pickrow{ min-width:11rem; }
+}
+/* แท็บเล็ต/มือถือ */
+@media (max-width:1023.98px){
+  .gtc-seg.seg{ flex:1 1 100%; }
+  .gtc-filters.ctl-row2{ flex:1 1 100%; justify-content:flex-start; }
+  .gtc .ctl-more{ margin-top:0; }
+}
+@media (max-width:639.98px){
+  .gtc-seg.seg button{ flex:1 0 auto; }
+  .gtc-f, .gtc-gate, .gtc-tg.ctl-toggle{ flex:1 1 100%; max-width:none; }
+  .gtc-hr .gtc-in{ flex:1; width:auto; font-size:16px; }
+  .gtc-cust .gtc-in{ flex:1; width:auto; font-size:16px; }
+  .gtc-tg.ctl-toggle button{ flex:1; }
+  .gtc-pickrow, .ctl-panel.gt-custom .gtc-pickrow{ flex:1 1 100%; min-width:0; order:2; }
+  .gtc-strip .dn-sel{ font-size:16px !important; height:40px !important; min-height:40px !important; }
+  .gtc-strip .dn-step{ flex-basis:40px; height:40px; min-height:40px; }
+  .gtc-tag{ flex:1 1 auto; order:0; }
+  .gtc-strip .dn-days{ order:1; }
+  .gtc-strip .gtc-chip, .gtc-strip .gtc-cu{ order:3; }
 }
 
 /* ═══════ 8) กล่องยืนยันของระบบ ═══════ */
